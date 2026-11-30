@@ -1,4 +1,3 @@
-
 package com.banking.banking_system.service;
 
 import com.banking.banking_system.dto.TransferRequest;
@@ -91,17 +90,32 @@ public class TransactionService {
                                         "Cannot transfer money to the same account");
                 }
 
-                // 6. Find both accounts with database locking
-                Account fromAccount = accountRepository
-                                .findByAccountNumberForUpdate(fromAccountNumber)
-                                .orElseThrow(() -> new RuntimeException(
-                                                "Sender account not found"));
+                // Lock accounts in a consistent order
+                String firstAccountNumber = fromAccountNumber.compareTo(toAccountNumber) < 0
+                                ? fromAccountNumber
+                                : toAccountNumber;
 
-                Account toAccount = accountRepository
-                                .findByAccountNumberForUpdate(toAccountNumber)
-                                .orElseThrow(() -> new RuntimeException(
-                                                "Receiver account not found"));
+                String secondAccountNumber = fromAccountNumber.compareTo(toAccountNumber) < 0
+                                ? toAccountNumber
+                                : fromAccountNumber;
 
+                // Acquire locks in sorted order
+                Account firstAccount = accountRepository
+                                .findByAccountNumberForUpdate(firstAccountNumber)
+                                .orElseThrow(() -> new RuntimeException("Account not found"));
+
+                Account secondAccount = accountRepository
+                                .findByAccountNumberForUpdate(secondAccountNumber)
+                                .orElseThrow(() -> new RuntimeException("Account not found"));
+
+                // Identify sender and receiver correctly
+                Account fromAccount = fromAccountNumber.equals(firstAccountNumber)
+                                ? firstAccount
+                                : secondAccount;
+
+                Account toAccount = toAccountNumber.equals(firstAccountNumber)
+                                ? firstAccount
+                                : secondAccount;
                 // Recheck transaction ID after acquiring account locks
                 var duplicateTransaction = transactionRepository
                                 .findByTransactionIdForUpdate(transactionId);

@@ -38,6 +38,7 @@ public class TransactionConcurrencyTest {
     @Autowired
     private TransactionRepository transactionRepository;
 
+    // TEST 1: Same transaction requested by 10 threads
     @Test
     void testConcurrentTransfers() throws Exception {
 
@@ -66,7 +67,8 @@ public class TransactionConcurrencyTest {
 
         int numberOfThreads = 10;
 
-        ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
+        ExecutorService executor =
+                Executors.newFixedThreadPool(numberOfThreads);
 
         CountDownLatch ready = new CountDownLatch(numberOfThreads);
         CountDownLatch start = new CountDownLatch(1);
@@ -120,6 +122,109 @@ public class TransactionConcurrencyTest {
 
         assertTrue(transactionRepository
                 .findByTransactionId("CONCURRENT_TXN_001")
+                .isPresent());
+    }
+
+    // TEST 2: Opposite-direction transfers
+    @Test
+    void testOppositeDirectionTransfers() throws Exception {
+
+        // Create customer
+        Customer customer = new Customer();
+        customer.setName("Deadlock Test Customer");
+        customer.setEmail("deadlock@example.com");
+        customer = customerRepository.save(customer);
+
+        // Create Account A
+        Account accountA = new Account();
+        accountA.setAccountNumber("DEAD1001");
+        accountA.setBalance(new BigDecimal("10000"));
+        accountA.setCustomer(customer);
+        accountRepository.save(accountA);
+
+        // Create Account B
+        Account accountB = new Account();
+        accountB.setAccountNumber("DEAD1002");
+        accountB.setBalance(new BigDecimal("5000"));
+        accountB.setCustomer(customer);
+        accountRepository.save(accountB);
+
+        // Transfer A -> B
+        TransferRequest request1 = new TransferRequest();
+        request1.setTransactionId("DEAD_TXN_001");
+        request1.setFromAccountNumber("DEAD1001");
+        request1.setToAccountNumber("DEAD1002");
+        request1.setAmount(new BigDecimal("1000"));
+
+        // Transfer B -> A
+        TransferRequest request2 = new TransferRequest();
+        request2.setTransactionId("DEAD_TXN_002");
+        request2.setFromAccountNumber("DEAD1002");
+        request2.setToAccountNumber("DEAD1001");
+        request2.setAmount(new BigDecimal("500"));
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<?> future1 = executor.submit(() -> {
+                ready.countDown();
+
+                try {
+                    start.await();
+                    transactionService.transferMoney(request1);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                }
+            });
+
+            Future<?> future2 = executor.submit(() -> {
+                ready.countDown();
+
+                try {
+                    start.await();
+                    transactionService.transferMoney(request2);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                }
+            });
+
+            ready.await();
+            start.countDown();
+
+            future1.get();
+            future2.get();
+
+        } finally {
+            executor.shutdown();
+        }
+
+        // Verify final balances
+        Account updatedA = accountRepository
+                .findByAccountNumber("DEAD1001")
+                .orElseThrow();
+
+        Account updatedB = accountRepository
+                .findByAccountNumber("DEAD1002")
+                .orElseThrow();
+
+        assertEquals(0, updatedA.getBalance()
+                .compareTo(new BigDecimal("9500")));
+
+        assertEquals(0, updatedB.getBalance()
+                .compareTo(new BigDecimal("5500")));
+
+        // Verify both transactions exist
+        assertTrue(transactionRepository
+                .findByTransactionId("DEAD_TXN_001")
+                .isPresent());
+
+        assertTrue(transactionRepository
+                .findByTransactionId("DEAD_TXN_002")
                 .isPresent());
     }
 }
