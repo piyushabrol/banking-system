@@ -3,9 +3,10 @@ package com.banking.banking_system.service;
 
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Transaction;
+import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.logging.StructuredLogger;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.TransactionRepository;
-import com.banking.banking_system.exception.InsufficientBalanceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -44,24 +45,56 @@ public class AccountService {
 
     @Transactional(rollbackFor = Exception.class)
     public Account depositMoney(String accountNumber, BigDecimal amount) {
+        long startTime = System.nanoTime();
         String transactionId = null;
+
+        StructuredLogger.event(log)
+                .operation("DEPOSIT")
+                .account(accountNumber)
+                .debug("Deposit operation started for account " + accountNumber + " with amount " + amount);
+
         try {
             if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new RuntimeException(
-                        "Deposit amount must be greater than zero");
+                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                StructuredLogger.event(log)
+                        .operation("DEPOSIT")
+                        .account(accountNumber)
+                        .result("REJECTED")
+                        .durationMs(durationMs)
+                        .errorCategory("VALIDATION_ERROR")
+                        .warn("Deposit rejected: Deposit amount must be greater than zero");
+
+                throw new RuntimeException("Deposit amount must be greater than zero");
             }
 
             Account account = accountRepository
                     .findByAccountNumberForUpdate(accountNumber)
-                    .orElseThrow(() -> new RuntimeException("Account not found"));
+                    .orElseThrow(() -> {
+                        long durationMs = StructuredLogger.elapsedMillis(startTime);
+                        StructuredLogger.event(log)
+                                .operation("DEPOSIT")
+                                .account(accountNumber)
+                                .result("FAILED")
+                                .durationMs(durationMs)
+                                .errorCategory("ACCOUNT_NOT_FOUND")
+                                .warn("Deposit failed: Account not found for " + accountNumber);
+                        return new RuntimeException("Account not found");
+                    });
 
             if (!"ACTIVE".equals(account.getStatus())) {
-                throw new RuntimeException(
-                        "Cannot deposit into an inactive account");
+                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                StructuredLogger.event(log)
+                        .operation("DEPOSIT")
+                        .account(accountNumber)
+                        .result("FAILED")
+                        .durationMs(durationMs)
+                        .errorCategory("ACCOUNT_INACTIVE")
+                        .warn("Deposit failed: Cannot deposit into an inactive account " + accountNumber);
+
+                throw new RuntimeException("Cannot deposit into an inactive account");
             }
 
             account.setBalance(account.getBalance().add(amount));
-
             accountRepository.save(account);
 
             Transaction transaction = new Transaction();
@@ -79,8 +112,29 @@ public class AccountService {
                     "DEPOSIT",
                     "Deposit of " + amount + " completed successfully");
 
+            long durationMs = StructuredLogger.elapsedMillis(startTime);
+            StructuredLogger.event(log)
+                    .transactionId(transactionId)
+                    .operation("DEPOSIT")
+                    .account(accountNumber)
+                    .result("SUCCESS")
+                    .durationMs(durationMs)
+                    .info("Deposit completed successfully for account " + accountNumber);
+
             return account;
         } catch (RuntimeException ex) {
+            long durationMs = StructuredLogger.elapsedMillis(startTime);
+            String errorCategory = resolveAccountErrorCategory(ex);
+
+            StructuredLogger.event(log)
+                    .transactionId(transactionId)
+                    .operation("DEPOSIT")
+                    .account(accountNumber)
+                    .result("FAILED")
+                    .durationMs(durationMs)
+                    .errorCategory(errorCategory)
+                    .warn("Deposit operation failed: " + ex.getMessage());
+
             recordFailureSafely(transactionId, "DEPOSIT", ex, "Deposit failed due to an internal processing error");
             throw ex;
         }
@@ -88,28 +142,69 @@ public class AccountService {
 
     @Transactional(rollbackFor = Exception.class)
     public Account withdrawMoney(String accountNumber, BigDecimal amount) {
+        long startTime = System.nanoTime();
         String transactionId = null;
+
+        StructuredLogger.event(log)
+                .operation("WITHDRAWAL")
+                .account(accountNumber)
+                .debug("Withdrawal operation started for account " + accountNumber + " with amount " + amount);
+
         try {
             if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new RuntimeException(
-                        "Withdrawal amount must be greater than zero");
+                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                StructuredLogger.event(log)
+                        .operation("WITHDRAWAL")
+                        .account(accountNumber)
+                        .result("REJECTED")
+                        .durationMs(durationMs)
+                        .errorCategory("VALIDATION_ERROR")
+                        .warn("Withdrawal rejected: Withdrawal amount must be greater than zero");
+
+                throw new RuntimeException("Withdrawal amount must be greater than zero");
             }
 
             Account account = accountRepository
                     .findByAccountNumberForUpdate(accountNumber)
-                    .orElseThrow(() -> new RuntimeException("Account not found"));
+                    .orElseThrow(() -> {
+                        long durationMs = StructuredLogger.elapsedMillis(startTime);
+                        StructuredLogger.event(log)
+                                .operation("WITHDRAWAL")
+                                .account(accountNumber)
+                                .result("FAILED")
+                                .durationMs(durationMs)
+                                .errorCategory("ACCOUNT_NOT_FOUND")
+                                .warn("Withdrawal failed: Account not found for " + accountNumber);
+                        return new RuntimeException("Account not found");
+                    });
 
             if (!"ACTIVE".equals(account.getStatus())) {
-                throw new RuntimeException(
-                        "Cannot withdraw from an inactive account");
+                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                StructuredLogger.event(log)
+                        .operation("WITHDRAWAL")
+                        .account(accountNumber)
+                        .result("FAILED")
+                        .durationMs(durationMs)
+                        .errorCategory("ACCOUNT_INACTIVE")
+                        .warn("Withdrawal failed: Cannot withdraw from an inactive account " + accountNumber);
+
+                throw new RuntimeException("Cannot withdraw from an inactive account");
             }
 
             if (account.getBalance().compareTo(amount) < 0) {
+                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                StructuredLogger.event(log)
+                        .operation("WITHDRAWAL")
+                        .account(accountNumber)
+                        .result("FAILED")
+                        .durationMs(durationMs)
+                        .errorCategory("INSUFFICIENT_BALANCE")
+                        .warn("Withdrawal failed: Insufficient balance on account " + accountNumber);
+
                 throw new InsufficientBalanceException("Insufficient balance");
             }
 
             account.setBalance(account.getBalance().subtract(amount));
-
             accountRepository.save(account);
 
             Transaction transaction = new Transaction();
@@ -127,11 +222,51 @@ public class AccountService {
                     "WITHDRAWAL",
                     "Withdrawal of " + amount + " completed successfully");
 
+            long durationMs = StructuredLogger.elapsedMillis(startTime);
+            StructuredLogger.event(log)
+                    .transactionId(transactionId)
+                    .operation("WITHDRAWAL")
+                    .account(accountNumber)
+                    .result("SUCCESS")
+                    .durationMs(durationMs)
+                    .info("Withdrawal completed successfully for account " + accountNumber);
+
             return account;
         } catch (RuntimeException ex) {
+            long durationMs = StructuredLogger.elapsedMillis(startTime);
+            String errorCategory = resolveAccountErrorCategory(ex);
+
+            StructuredLogger.event(log)
+                    .transactionId(transactionId)
+                    .operation("WITHDRAWAL")
+                    .account(accountNumber)
+                    .result("FAILED")
+                    .durationMs(durationMs)
+                    .errorCategory(errorCategory)
+                    .warn("Withdrawal operation failed: " + ex.getMessage());
+
             recordFailureSafely(transactionId, "WITHDRAWAL", ex, "Withdrawal failed due to an internal processing error");
             throw ex;
         }
+    }
+
+    private String resolveAccountErrorCategory(RuntimeException ex) {
+        if (ex instanceof InsufficientBalanceException) {
+            return "INSUFFICIENT_BALANCE";
+        }
+        if (ex.getMessage() != null) {
+            String msg = ex.getMessage().toLowerCase();
+            if (msg.contains("not found")) {
+                return "ACCOUNT_NOT_FOUND";
+            }
+            if (msg.contains("inactive")) {
+                return "ACCOUNT_INACTIVE";
+            }
+            if (msg.contains("greater than zero")) {
+                return "VALIDATION_ERROR";
+            }
+        }
+        return "PROCESSING_ERROR";
     }
 
     private void recordFailureSafely(

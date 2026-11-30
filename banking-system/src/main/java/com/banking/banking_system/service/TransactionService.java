@@ -4,6 +4,7 @@ import com.banking.banking_system.dto.TransferRequest;
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Transaction;
 import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.logging.StructuredLogger;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.TransactionRepository;
 
@@ -62,44 +63,89 @@ public class TransactionService {
         // Transfer money between two accounts
         @Transactional(rollbackFor = Exception.class)
         public Transaction transferMoney(TransferRequest request) {
-
+                long startTime = System.nanoTime();
                 String transactionId = request != null ? request.getTransactionId() : null;
+                String fromAccountNumber = request != null ? request.getFromAccountNumber() : null;
+                String toAccountNumber = request != null ? request.getToAccountNumber() : null;
+                BigDecimal amount = request != null ? request.getAmount() : null;
+
+                StructuredLogger.event(log)
+                                .transactionId(transactionId)
+                                .sourceAccount(fromAccountNumber)
+                                .destinationAccount(toAccountNumber)
+                                .operation("TRANSFER")
+                                .debug("Transfer operation initiated from " + fromAccountNumber + " to "
+                                                + toAccountNumber);
 
                 try {
                         if (request == null) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .operation("TRANSFER")
+                                                .result("REJECTED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("VALIDATION_ERROR")
+                                                .warn("Transfer rejected: request is null");
                                 throw new IllegalArgumentException("Transfer request is required");
                         }
 
-                        // 1. Get transfer details
-                        String fromAccountNumber = request.getFromAccountNumber();
-                        String toAccountNumber = request.getToAccountNumber();
-                        BigDecimal amount = request.getAmount();
-
                         // 2. Validate transaction ID
                         if (transactionId == null || transactionId.isBlank()) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("REJECTED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("VALIDATION_ERROR")
+                                                .warn("Transfer rejected: Transaction ID is required");
                                 throw new IllegalArgumentException("Transaction ID is required");
                         }
 
-                        // 3. Check whether transaction ID already exists
-                        var existingTransaction = transactionRepository
-                                        .findByTransactionId(transactionId);
-
-                        if (existingTransaction.isPresent()) {
-                                return existingTransaction.get();
-                        }
 
                         if (fromAccountNumber == null || toAccountNumber == null) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("REJECTED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("VALIDATION_ERROR")
+                                                .warn("Transfer rejected: Source and destination account numbers are required");
                                 throw new IllegalArgumentException("Account numbers are required");
                         }
 
                         // 4. Validate amount
                         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("REJECTED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("VALIDATION_ERROR")
+                                                .warn("Transfer rejected: Amount must be greater than zero");
                                 throw new IllegalArgumentException(
                                                 "Transfer amount must be greater than zero");
                         }
 
                         // 5. Check sender and receiver are different
                         if (fromAccountNumber.equals(toAccountNumber)) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("REJECTED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("VALIDATION_ERROR")
+                                                .warn("Transfer rejected: Cannot transfer money to the same account");
                                 throw new IllegalArgumentException(
                                                 "Cannot transfer money to the same account");
                         }
@@ -113,14 +159,48 @@ public class TransactionService {
                                         ? toAccountNumber
                                         : fromAccountNumber;
 
+                        StructuredLogger.event(log)
+                                        .transactionId(transactionId)
+                                        .sourceAccount(fromAccountNumber)
+                                        .destinationAccount(toAccountNumber)
+                                        .operation("TRANSFER")
+                                        .debug("Acquiring pessimistic locks in order: " + firstAccountNumber
+                                                        + ", then " + secondAccountNumber);
+
                         // Acquire locks in sorted order
                         Account firstAccount = accountRepository
                                         .findByAccountNumberForUpdate(firstAccountNumber)
-                                        .orElseThrow(() -> new RuntimeException("Account not found"));
+                                        .orElseThrow(() -> {
+                                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                                StructuredLogger.event(log)
+                                                                .transactionId(transactionId)
+                                                                .sourceAccount(fromAccountNumber)
+                                                                .destinationAccount(toAccountNumber)
+                                                                .operation("TRANSFER")
+                                                                .result("FAILED")
+                                                                .durationMs(durationMs)
+                                                                .errorCategory("ACCOUNT_NOT_FOUND")
+                                                                .warn("Transfer failed: Account not found for "
+                                                                                + firstAccountNumber);
+                                                return new RuntimeException("Account not found");
+                                        });
 
                         Account secondAccount = accountRepository
                                         .findByAccountNumberForUpdate(secondAccountNumber)
-                                        .orElseThrow(() -> new RuntimeException("Account not found"));
+                                        .orElseThrow(() -> {
+                                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                                StructuredLogger.event(log)
+                                                                .transactionId(transactionId)
+                                                                .sourceAccount(fromAccountNumber)
+                                                                .destinationAccount(toAccountNumber)
+                                                                .operation("TRANSFER")
+                                                                .result("FAILED")
+                                                                .durationMs(durationMs)
+                                                                .errorCategory("ACCOUNT_NOT_FOUND")
+                                                                .warn("Transfer failed: Account not found for "
+                                                                                + secondAccountNumber);
+                                                return new RuntimeException("Account not found");
+                                        });
 
                         // Identify sender and receiver correctly
                         Account fromAccount = fromAccountNumber.equals(firstAccountNumber)
@@ -130,24 +210,65 @@ public class TransactionService {
                         Account toAccount = toAccountNumber.equals(firstAccountNumber)
                                         ? firstAccount
                                         : secondAccount;
-                        // Recheck transaction ID after acquiring account locks
+
+                        // Recheck transaction ID after acquiring account locks (idempotency check)
+                        StructuredLogger.event(log)
+                                        .transactionId(transactionId)
+                                        .sourceAccount(fromAccountNumber)
+                                        .destinationAccount(toAccountNumber)
+                                        .operation("TRANSFER")
+                                        .debug("Rechecking transaction idempotency under lock for "
+                                                        + transactionId);
+
                         var duplicateTransaction = transactionRepository
-                                        .findByTransactionIdForUpdate(transactionId);
+                                        .findByTransactionId(transactionId);
 
                         if (duplicateTransaction.isPresent()) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("SUCCESS")
+                                                .durationMs(durationMs)
+                                                .info("Duplicate transaction detected under lock for "
+                                                                + transactionId + "; returning existing transaction");
                                 return duplicateTransaction.get();
                         }
 
                         // 7. Check account status
                         if (!"ACTIVE".equals(fromAccount.getStatus())
                                         || !"ACTIVE".equals(toAccount.getStatus())) {
-
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("FAILED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("ACCOUNT_INACTIVE")
+                                                .warn("Transfer failed: Both accounts must be ACTIVE (from="
+                                                                + fromAccount.getStatus() + ", to="
+                                                                + toAccount.getStatus() + ")");
                                 throw new IllegalArgumentException(
                                                 "Both accounts must be ACTIVE");
                         }
 
                         // 8. Check sufficient balance
                         if (fromAccount.getBalance().compareTo(amount) < 0) {
+                                long durationMs = StructuredLogger.elapsedMillis(startTime);
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("FAILED")
+                                                .durationMs(durationMs)
+                                                .errorCategory("INSUFFICIENT_BALANCE")
+                                                .warn("Transfer failed: Insufficient balance in source account "
+                                                                + fromAccountNumber);
                                 throw new InsufficientBalanceException(
                                                 "Insufficient balance");
                         }
@@ -183,14 +304,89 @@ public class TransactionService {
                                         "TRANSFER",
                                         "Transfer of " + amount + " completed successfully");
 
+                        long durationMs = StructuredLogger.elapsedMillis(startTime);
+                        StructuredLogger.event(log)
+                                        .transactionId(transactionId)
+                                        .sourceAccount(fromAccountNumber)
+                                        .destinationAccount(toAccountNumber)
+                                        .operation("TRANSFER")
+                                        .result("SUCCESS")
+                                        .durationMs(durationMs)
+                                        .info("Transfer completed successfully for transaction "
+                                                        + transactionId);
+
                         return savedTransaction;
                 } catch (DataIntegrityViolationException ex) {
+                        long durationMs = StructuredLogger.elapsedMillis(startTime);
+                        StructuredLogger.event(log)
+                                        .transactionId(transactionId)
+                                        .sourceAccount(fromAccountNumber)
+                                        .destinationAccount(toAccountNumber)
+                                        .operation("TRANSFER")
+                                        .result("FAILED")
+                                        .durationMs(durationMs)
+                                        .errorCategory("DATA_INTEGRITY_VIOLATION")
+                                        .warn("Transfer failed due to data integrity violation; triggering transaction rollback: "
+                                                        + ex.getMessage());
+
                         recordTransferFailureSafely(transactionId, ex, true);
                         throw ex;
                 } catch (RuntimeException ex) {
+                        long durationMs = StructuredLogger.elapsedMillis(startTime);
+                        String category = resolveTransferErrorCategory(ex);
+
+                        if (ex instanceof InsufficientBalanceException || ex instanceof IllegalArgumentException
+                                        || ex instanceof org.springframework.dao.CannotAcquireLockException
+                                        || (ex.getMessage() != null && (ex.getMessage().contains("Account not found")
+                                                        || ex.getMessage().toLowerCase().contains("deadlock")))) {
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("FAILED")
+                                                .durationMs(durationMs)
+                                                .errorCategory(category)
+                                                .warn("Transfer failed; rolling back transaction: " + ex.getMessage());
+                        } else {
+                                StructuredLogger.event(log)
+                                                .transactionId(transactionId)
+                                                .sourceAccount(fromAccountNumber)
+                                                .destinationAccount(toAccountNumber)
+                                                .operation("TRANSFER")
+                                                .result("FAILED")
+                                                .durationMs(durationMs)
+                                                .errorCategory(category)
+                                                .error("Unexpected exception during transfer; rolling back transaction: "
+                                                                + ex.getMessage(), ex);
+                        }
+
                         recordTransferFailureSafely(transactionId, ex, false);
                         throw ex;
                 }
+        }
+
+        private String resolveTransferErrorCategory(RuntimeException ex) {
+                if (ex instanceof InsufficientBalanceException) {
+                        return "INSUFFICIENT_BALANCE";
+                }
+                if (ex instanceof IllegalArgumentException) {
+                        return "VALIDATION_ERROR";
+                }
+                if (ex instanceof org.springframework.dao.CannotAcquireLockException
+                                || (ex.getMessage() != null && ex.getMessage().toLowerCase().contains("deadlock"))) {
+                        return "LOCK_CONTENTION";
+                }
+                if (ex.getMessage() != null) {
+                        String msg = ex.getMessage().toLowerCase();
+                        if (msg.contains("not found")) {
+                                return "ACCOUNT_NOT_FOUND";
+                        }
+                        if (msg.contains("active")) {
+                                return "ACCOUNT_INACTIVE";
+                        }
+                }
+                return "UNEXPECTED_ERROR";
         }
 
         private void recordTransferFailureSafely(
