@@ -3,6 +3,7 @@ package com.banking.banking_system.audit;
 import com.banking.banking_system.dto.TransferRequest;
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Customer;
+import com.banking.banking_system.entity.FailedTransaction;
 import com.banking.banking_system.entity.Transaction;
 import com.banking.banking_system.entity.TransactionAudit;
 import com.banking.banking_system.exception.AccountNotFoundException;
@@ -10,6 +11,7 @@ import com.banking.banking_system.exception.InsufficientBalanceException;
 import com.banking.banking_system.exception.InvalidTransactionException;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.CustomerRepository;
+import com.banking.banking_system.repository.FailedTransactionRepository;
 import com.banking.banking_system.repository.TransactionAuditRepository;
 import com.banking.banking_system.repository.TransactionRepository;
 import com.banking.banking_system.service.AccountService;
@@ -50,6 +52,9 @@ public class TransactionAuditTest {
 
     @Autowired
     private TransactionAuditRepository transactionAuditRepository;
+
+    @Autowired
+    private FailedTransactionRepository failedTransactionRepository;
 
     private Customer createCustomer(String suffix) {
         Customer customer = new Customer();
@@ -176,6 +181,13 @@ public class TransactionAuditTest {
         assertEquals("Insufficient balance", transferAudit.getReason());
         assertNotNull(transferAudit.getTimestamp());
 
+        List<FailedTransaction> failedTransfers = failedTransactionRepository.findByTransactionId(txId);
+        assertEquals(1, failedTransfers.size());
+        assertEquals("TRANSFER", failedTransfers.get(0).getAction());
+        assertEquals("INSUFFICIENT_BALANCE", failedTransfers.get(0).getErrorCategory());
+        assertEquals("Insufficient balance", failedTransfers.get(0).getReason());
+        assertNotNull(failedTransfers.get(0).getCreatedAt());
+
         int failedWithdrawalsBefore = transactionAuditRepository
                 .findByActionAndStatus("WITHDRAWAL", "FAILED").size();
         assertThrows(InsufficientBalanceException.class,
@@ -211,6 +223,9 @@ public class TransactionAuditTest {
         assertEquals("TRANSFER", missingAudits.get(0).getAction());
         assertEquals("FAILED", missingAudits.get(0).getStatus());
         assertEquals("Account not found", missingAudits.get(0).getReason());
+        List<FailedTransaction> missingFailed = failedTransactionRepository.findByTransactionId(missingTxId);
+        assertEquals(1, missingFailed.size());
+        assertEquals("ACCOUNT_NOT_FOUND", missingFailed.get(0).getErrorCategory());
 
         // Inactive account on transfer
         String inactiveTxId = "AUDIT_TXN_INACT_" + suffix;
@@ -226,6 +241,9 @@ public class TransactionAuditTest {
         assertEquals("TRANSFER", inactiveAudits.get(0).getAction());
         assertEquals("FAILED", inactiveAudits.get(0).getStatus());
         assertEquals("Both accounts must be ACTIVE", inactiveAudits.get(0).getReason());
+        List<FailedTransaction> inactiveFailed = failedTransactionRepository.findByTransactionId(inactiveTxId);
+        assertEquals(1, inactiveFailed.size());
+        assertEquals("ACCOUNT_INACTIVE", inactiveFailed.get(0).getErrorCategory());
 
         // Invalid amount on transfer
         String badAmtTxId = "AUDIT_TXN_AMT_" + suffix;
@@ -240,6 +258,9 @@ public class TransactionAuditTest {
         assertEquals(1, badAmtAudits.size());
         assertEquals("FAILED", badAmtAudits.get(0).getStatus());
         assertEquals("Transfer amount must be greater than zero", badAmtAudits.get(0).getReason());
+        List<FailedTransaction> badAmtFailed = failedTransactionRepository.findByTransactionId(badAmtTxId);
+        assertEquals(1, badAmtFailed.size());
+        assertEquals("VALIDATION_ERROR", badAmtFailed.get(0).getErrorCategory());
 
         // Missing account on deposit
         int failedDepositsBefore = transactionAuditRepository
@@ -353,5 +374,6 @@ public class TransactionAuditTest {
         List<TransactionAudit> audits = transactionAuditRepository.findByTransactionId(txId);
         assertEquals(1, audits.size());
         assertEquals("SUCCESS", audits.get(0).getStatus());
+        assertTrue(failedTransactionRepository.findByTransactionId(txId).isEmpty());
     }
 }

@@ -332,7 +332,7 @@ public class TransactionService {
                                         .warn("Transfer failed due to data integrity violation; triggering transaction rollback: "
                                                         + ex.getMessage());
 
-                        recordTransferFailureSafely(transactionId, ex, true);
+                        recordTransferFailureSafely(transactionId, "DATA_INTEGRITY_VIOLATION", ex, true);
                         throw ex;
                 } catch (RuntimeException ex) {
                         long durationMs = StructuredLogger.elapsedMillis(startTime);
@@ -368,7 +368,7 @@ public class TransactionService {
                                                                 + ex.getMessage(), ex);
                         }
 
-                        recordTransferFailureSafely(transactionId, ex, false);
+                        recordTransferFailureSafely(transactionId, category, ex, false);
                         throw ex;
                 }
         }
@@ -410,6 +410,7 @@ public class TransactionService {
 
         private void recordTransferFailureSafely(
                         String transactionId,
+                        String errorCategory,
                         RuntimeException ex,
                         boolean checkDuplicateBeforeAudit) {
                 try {
@@ -420,11 +421,13 @@ public class TransactionService {
                                 transactionAuditService.recordFailureIfTransactionNotExists(
                                                 transactionId,
                                                 "TRANSFER",
+                                                errorCategory,
                                                 reason);
                         } else {
                                 transactionAuditService.recordFailure(
                                                 transactionId,
                                                 "TRANSFER",
+                                                errorCategory,
                                                 reason);
                         }
                 } catch (RuntimeException auditEx) {

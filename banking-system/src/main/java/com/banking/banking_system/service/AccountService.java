@@ -137,7 +137,8 @@ public class AccountService {
                     .errorCategory(errorCategory)
                     .warn("Deposit operation failed: " + ex.getMessage());
 
-            recordFailureSafely(transactionId, "DEPOSIT", ex, "Deposit failed due to an internal processing error");
+            recordFailureSafely(transactionId, "DEPOSIT", errorCategory, ex,
+                    "Deposit failed due to an internal processing error");
             throw ex;
         }
     }
@@ -247,7 +248,8 @@ public class AccountService {
                     .errorCategory(errorCategory)
                     .warn("Withdrawal operation failed: " + ex.getMessage());
 
-            recordFailureSafely(transactionId, "WITHDRAWAL", ex, "Withdrawal failed due to an internal processing error");
+            recordFailureSafely(transactionId, "WITHDRAWAL", errorCategory, ex,
+                    "Withdrawal failed due to an internal processing error");
             throw ex;
         }
     }
@@ -283,11 +285,12 @@ public class AccountService {
     private void recordFailureSafely(
             String transactionId,
             String action,
+            String errorCategory,
             RuntimeException ex,
             String fallbackMessage) {
         try {
             String reason = transactionAuditService.resolveFailureReason(ex, fallbackMessage);
-            transactionAuditService.recordFailure(transactionId, action, reason);
+            transactionAuditService.recordFailure(transactionId, action, errorCategory, reason);
         } catch (RuntimeException auditEx) {
             log.error("Failed to persist {} failure audit record: {}", action, auditEx.getMessage());
         }

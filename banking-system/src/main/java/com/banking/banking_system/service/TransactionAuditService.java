@@ -1,10 +1,12 @@
 package com.banking.banking_system.service;
 
+import com.banking.banking_system.entity.FailedTransaction;
 import com.banking.banking_system.entity.TransactionAudit;
 import com.banking.banking_system.exception.AccountNotFoundException;
 import com.banking.banking_system.exception.DuplicateTransactionException;
 import com.banking.banking_system.exception.InsufficientBalanceException;
 import com.banking.banking_system.exception.InvalidTransactionException;
+import com.banking.banking_system.repository.FailedTransactionRepository;
 import com.banking.banking_system.repository.TransactionAuditRepository;
 import com.banking.banking_system.repository.TransactionRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,15 +23,20 @@ public class TransactionAuditService {
     public static final String STATUS_FAILED = "FAILED";
 
     private static final int MAX_TRANSACTION_ID_LENGTH = 100;
+    private static final int MAX_ERROR_CATEGORY_LENGTH = 50;
     private static final int MAX_REASON_LENGTH = 500;
+    private static final String DEFAULT_ERROR_CATEGORY = "PROCESSING_ERROR";
 
     private final TransactionAuditRepository transactionAuditRepository;
+    private final FailedTransactionRepository failedTransactionRepository;
     private final TransactionRepository transactionRepository;
 
     public TransactionAuditService(
             TransactionAuditRepository transactionAuditRepository,
+            FailedTransactionRepository failedTransactionRepository,
             TransactionRepository transactionRepository) {
         this.transactionAuditRepository = transactionAuditRepository;
+        this.failedTransactionRepository = failedTransactionRepository;
         this.transactionRepository = transactionRepository;
     }
 
@@ -43,26 +50,51 @@ public class TransactionAuditService {
     }
 
     /**
-     * Records a failed transaction audit in an independent transaction so the audit
-     * entry persists even when the main transaction rolls back.
+     * Records a failed transaction audit and failure investigation record in an independent
+     * transaction so both entries persist even when the main transaction rolls back.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public TransactionAudit recordFailure(String transactionId, String action, String reason) {
-        return saveAudit(transactionId, action, STATUS_FAILED, reason, "Transaction failed");
+        return recordFailure(transactionId, action, DEFAULT_ERROR_CATEGORY, reason);
     }
 
     /**
-     * Records a failure audit in a new transaction only when no committed transaction
-     * already exists for the given transaction ID (avoids spurious failure audits on
-     * concurrent idempotent duplicate races).
+     * Records a failed transaction audit and categorized failure investigation record in an
+     * independent transaction so both entries persist even when the main transaction rolls back.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public TransactionAudit recordFailure(String transactionId, String action, String errorCategory, String reason) {
+        TransactionAudit audit = saveAudit(transactionId, action, STATUS_FAILED, reason, "Transaction failed");
+        saveFailedTransaction(transactionId, action, errorCategory, reason, "Transaction failed");
+        return audit;
+    }
+
+    /**
+     * Records a failure audit and failure investigation entry in a new transaction only when no
+     * committed transaction already exists for the given transaction ID (avoids spurious failure
+     * records on concurrent idempotent duplicate races).
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void recordFailureIfTransactionNotExists(String transactionId, String action, String reason) {
+        recordFailureIfTransactionNotExists(transactionId, action, DEFAULT_ERROR_CATEGORY, reason);
+    }
+
+    /**
+     * Records a categorized failure audit and failure investigation entry in a new transaction only
+     * when no committed transaction already exists for the given transaction ID.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void recordFailureIfTransactionNotExists(
+            String transactionId,
+            String action,
+            String errorCategory,
+            String reason) {
         String normalizedTxId = normalizeTransactionId(transactionId);
         if (normalizedTxId != null && transactionRepository.findByTransactionId(normalizedTxId).isPresent()) {
             return;
         }
         saveAudit(normalizedTxId, action, STATUS_FAILED, reason, "Transaction failed");
+        saveFailedTransaction(normalizedTxId, action, errorCategory, reason, "Transaction failed");
     }
 
     /**
@@ -103,6 +135,33 @@ public class TransactionAuditService {
         audit.setReason(sanitizeReason(reason, fallbackReason));
         audit.setTimestamp(LocalDateTime.now());
         return transactionAuditRepository.save(audit);
+    }
+
+    private FailedTransaction saveFailedTransaction(
+            String transactionId,
+            String action,
+            String errorCategory,
+            String reason,
+            String fallbackReason) {
+
+        FailedTransaction failed = new FailedTransaction();
+        failed.setTransactionId(normalizeTransactionId(transactionId));
+        failed.setAction(action);
+        failed.setErrorCategory(normalizeErrorCategory(errorCategory));
+        failed.setReason(sanitizeReason(reason, fallbackReason));
+        failed.setCreatedAt(LocalDateTime.now());
+        return failedTransactionRepository.save(failed);
+    }
+
+    private String normalizeErrorCategory(String errorCategory) {
+        if (errorCategory == null || errorCategory.isBlank()) {
+            return DEFAULT_ERROR_CATEGORY;
+        }
+        String trimmed = errorCategory.trim();
+        if (trimmed.length() > MAX_ERROR_CATEGORY_LENGTH) {
+            return trimmed.substring(0, MAX_ERROR_CATEGORY_LENGTH);
+        }
+        return trimmed;
     }
 
     private String normalizeTransactionId(String transactionId) {
