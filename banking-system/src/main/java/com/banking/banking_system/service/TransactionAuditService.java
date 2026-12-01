@@ -23,6 +23,7 @@ public class TransactionAuditService {
     public static final String STATUS_FAILED = "FAILED";
 
     private static final int MAX_TRANSACTION_ID_LENGTH = 100;
+    private static final int MAX_ACCOUNT_NUMBER_LENGTH = 20;
     private static final int MAX_ERROR_CATEGORY_LENGTH = 50;
     private static final int MAX_REASON_LENGTH = 500;
     private static final String DEFAULT_ERROR_CATEGORY = "PROCESSING_ERROR";
@@ -64,8 +65,30 @@ public class TransactionAuditService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public TransactionAudit recordFailure(String transactionId, String action, String errorCategory, String reason) {
+        return recordFailure(transactionId, action, errorCategory, reason, null, null);
+    }
+
+    /**
+     * Records a failed transaction audit and categorized failure investigation record (including
+     * source/destination account context) in an independent transaction.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public TransactionAudit recordFailure(
+            String transactionId,
+            String action,
+            String errorCategory,
+            String reason,
+            String sourceAccountNumber,
+            String destinationAccountNumber) {
         TransactionAudit audit = saveAudit(transactionId, action, STATUS_FAILED, reason, "Transaction failed");
-        saveFailedTransaction(transactionId, action, errorCategory, reason, "Transaction failed");
+        saveFailedTransaction(
+                transactionId,
+                action,
+                errorCategory,
+                reason,
+                "Transaction failed",
+                sourceAccountNumber,
+                destinationAccountNumber);
         return audit;
     }
 
@@ -89,12 +112,34 @@ public class TransactionAuditService {
             String action,
             String errorCategory,
             String reason) {
+        recordFailureIfTransactionNotExists(transactionId, action, errorCategory, reason, null, null);
+    }
+
+    /**
+     * Records a categorized failure audit and failure investigation entry (with account context)
+     * only when no committed transaction already exists for the given transaction ID.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void recordFailureIfTransactionNotExists(
+            String transactionId,
+            String action,
+            String errorCategory,
+            String reason,
+            String sourceAccountNumber,
+            String destinationAccountNumber) {
         String normalizedTxId = normalizeTransactionId(transactionId);
         if (normalizedTxId != null && transactionRepository.findByTransactionId(normalizedTxId).isPresent()) {
             return;
         }
         saveAudit(normalizedTxId, action, STATUS_FAILED, reason, "Transaction failed");
-        saveFailedTransaction(normalizedTxId, action, errorCategory, reason, "Transaction failed");
+        saveFailedTransaction(
+                normalizedTxId,
+                action,
+                errorCategory,
+                reason,
+                "Transaction failed",
+                sourceAccountNumber,
+                destinationAccountNumber);
     }
 
     /**
@@ -142,15 +187,30 @@ public class TransactionAuditService {
             String action,
             String errorCategory,
             String reason,
-            String fallbackReason) {
+            String fallbackReason,
+            String sourceAccountNumber,
+            String destinationAccountNumber) {
 
         FailedTransaction failed = new FailedTransaction();
         failed.setTransactionId(normalizeTransactionId(transactionId));
         failed.setAction(action);
+        failed.setSourceAccountNumber(normalizeAccountNumber(sourceAccountNumber));
+        failed.setDestinationAccountNumber(normalizeAccountNumber(destinationAccountNumber));
         failed.setErrorCategory(normalizeErrorCategory(errorCategory));
         failed.setReason(sanitizeReason(reason, fallbackReason));
         failed.setCreatedAt(LocalDateTime.now());
         return failedTransactionRepository.save(failed);
+    }
+
+    private String normalizeAccountNumber(String accountNumber) {
+        if (accountNumber == null || accountNumber.isBlank()) {
+            return null;
+        }
+        String trimmed = accountNumber.trim();
+        if (trimmed.length() > MAX_ACCOUNT_NUMBER_LENGTH) {
+            return trimmed.substring(0, MAX_ACCOUNT_NUMBER_LENGTH);
+        }
+        return trimmed;
     }
 
     private String normalizeErrorCategory(String errorCategory) {

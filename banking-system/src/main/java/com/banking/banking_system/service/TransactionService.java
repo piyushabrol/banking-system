@@ -111,6 +111,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -126,6 +127,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -142,6 +144,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -230,6 +233,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -246,6 +250,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -264,6 +269,7 @@ public class TransactionService {
                                 long durationMs = StructuredLogger.elapsedMillis(startTime);
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
@@ -310,6 +316,7 @@ public class TransactionService {
                         long durationMs = StructuredLogger.elapsedMillis(startTime);
                         StructuredLogger.event(log)
                                         .transactionId(transactionId)
+                                        .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                         .sourceAccount(fromAccountNumber)
                                         .destinationAccount(toAccountNumber)
                                         .operation("TRANSFER")
@@ -323,16 +330,19 @@ public class TransactionService {
                         long durationMs = StructuredLogger.elapsedMillis(startTime);
                         StructuredLogger.event(log)
                                         .transactionId(transactionId)
+                                        .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                         .sourceAccount(fromAccountNumber)
                                         .destinationAccount(toAccountNumber)
                                         .operation("TRANSFER")
                                         .result("FAILED")
                                         .durationMs(durationMs)
                                         .errorCategory("DATA_INTEGRITY_VIOLATION")
+                                        .exception(ex)
                                         .warn("Transfer failed due to data integrity violation; triggering transaction rollback: "
                                                         + ex.getMessage());
 
-                        recordTransferFailureSafely(transactionId, "DATA_INTEGRITY_VIOLATION", ex, true);
+                        recordTransferFailureSafely(transactionId, "DATA_INTEGRITY_VIOLATION",
+                                        fromAccountNumber, toAccountNumber, ex, true);
                         throw ex;
                 } catch (RuntimeException ex) {
                         long durationMs = StructuredLogger.elapsedMillis(startTime);
@@ -348,29 +358,41 @@ public class TransactionService {
                                                         || ex.getMessage().toLowerCase().contains("deadlock")))) {
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
                                                 .result("FAILED")
                                                 .durationMs(durationMs)
                                                 .errorCategory(category)
+                                                .exception(ex)
                                                 .warn("Transfer failed; rolling back transaction: " + ex.getMessage());
                         } else {
                                 StructuredLogger.event(log)
                                                 .transactionId(transactionId)
+                                                .account(formatAccountPair(fromAccountNumber, toAccountNumber))
                                                 .sourceAccount(fromAccountNumber)
                                                 .destinationAccount(toAccountNumber)
                                                 .operation("TRANSFER")
                                                 .result("FAILED")
                                                 .durationMs(durationMs)
                                                 .errorCategory(category)
+                                                .exception(ex)
                                                 .error("Unexpected exception during transfer; rolling back transaction: "
                                                                 + ex.getMessage(), ex);
                         }
 
-                        recordTransferFailureSafely(transactionId, category, ex, false);
+                        recordTransferFailureSafely(transactionId, category,
+                                        fromAccountNumber, toAccountNumber, ex, false);
                         throw ex;
                 }
+        }
+
+        private String formatAccountPair(String fromAccountNumber, String toAccountNumber) {
+                if (fromAccountNumber != null && toAccountNumber != null) {
+                        return fromAccountNumber + "->" + toAccountNumber;
+                }
+                return fromAccountNumber != null ? fromAccountNumber : toAccountNumber;
         }
 
         private String resolveTransferErrorCategory(RuntimeException ex) {
@@ -411,6 +433,8 @@ public class TransactionService {
         private void recordTransferFailureSafely(
                         String transactionId,
                         String errorCategory,
+                        String sourceAccountNumber,
+                        String destinationAccountNumber,
                         RuntimeException ex,
                         boolean checkDuplicateBeforeAudit) {
                 try {
@@ -422,13 +446,17 @@ public class TransactionService {
                                                 transactionId,
                                                 "TRANSFER",
                                                 errorCategory,
-                                                reason);
+                                                reason,
+                                                sourceAccountNumber,
+                                                destinationAccountNumber);
                         } else {
                                 transactionAuditService.recordFailure(
                                                 transactionId,
                                                 "TRANSFER",
                                                 errorCategory,
-                                                reason);
+                                                reason,
+                                                sourceAccountNumber,
+                                                destinationAccountNumber);
                         }
                 } catch (RuntimeException auditEx) {
                         log.error("Failed to persist TRANSFER failure audit record: {}", auditEx.getMessage());

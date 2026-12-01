@@ -17,6 +17,7 @@ public final class StructuredLogger {
     public static final String MDC_RESULT = "result";
     public static final String MDC_DURATION_MS = "durationMs";
     public static final String MDC_ERROR_CATEGORY = "errorCategory";
+    public static final String MDC_EXCEPTION_TYPE = "exceptionType";
 
     private static final String[] MANAGED_KEYS = {
             MDC_TRANSACTION_ID,
@@ -26,7 +27,8 @@ public final class StructuredLogger {
             MDC_OPERATION,
             MDC_RESULT,
             MDC_DURATION_MS,
-            MDC_ERROR_CATEGORY
+            MDC_ERROR_CATEGORY,
+            MDC_EXCEPTION_TYPE
     };
 
     private StructuredLogger() {
@@ -80,6 +82,17 @@ public final class StructuredLogger {
 
         public EventBuilder errorCategory(String errorCategory) {
             return putIfPresent(MDC_ERROR_CATEGORY, errorCategory);
+        }
+
+        public EventBuilder exceptionType(String exceptionType) {
+            return putIfPresent(MDC_EXCEPTION_TYPE, exceptionType);
+        }
+
+        public EventBuilder exception(Throwable throwable) {
+            if (throwable != null) {
+                fields.put(MDC_EXCEPTION_TYPE, throwable.getClass().getSimpleName());
+            }
+            return this;
         }
 
         public void debug(String message) {

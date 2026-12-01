@@ -9,7 +9,9 @@ import java.time.LocalDateTime;
         indexes = {
                 @Index(name = "idx_failed_tx_transaction_id", columnList = "transactionId"),
                 @Index(name = "idx_failed_tx_error_category", columnList = "errorCategory"),
-                @Index(name = "idx_failed_tx_created_at", columnList = "createdAt")
+                @Index(name = "idx_failed_tx_created_at", columnList = "createdAt"),
+                @Index(name = "idx_failed_tx_source_acc", columnList = "sourceAccountNumber"),
+                @Index(name = "idx_failed_tx_dest_acc", columnList = "destinationAccountNumber")
         }
 )
 public class FailedTransaction {
@@ -23,6 +25,12 @@ public class FailedTransaction {
 
     @Column(nullable = false, length = 30)
     private String action;
+
+    @Column(length = 20)
+    private String sourceAccountNumber;
+
+    @Column(length = 20)
+    private String destinationAccountNumber;
 
     @Column(nullable = false, length = 50)
     private String errorCategory;
@@ -61,6 +69,22 @@ public class FailedTransaction {
 
     public void setAction(String action) {
         this.action = action;
+    }
+
+    public String getSourceAccountNumber() {
+        return sourceAccountNumber;
+    }
+
+    public void setSourceAccountNumber(String sourceAccountNumber) {
+        this.sourceAccountNumber = sourceAccountNumber;
+    }
+
+    public String getDestinationAccountNumber() {
+        return destinationAccountNumber;
+    }
+
+    public void setDestinationAccountNumber(String destinationAccountNumber) {
+        this.destinationAccountNumber = destinationAccountNumber;
     }
 
     public String getErrorCategory() {

@@ -18,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -47,15 +49,17 @@ public class StructuredLoggingTest {
         MDC.put(StructuredLogger.MDC_TRANSACTION_ID, "TXN_LOG_001");
         MDC.put(StructuredLogger.MDC_ACCOUNT, "ACC_1001");
         MDC.put(StructuredLogger.MDC_OPERATION, "TRANSFER");
-        MDC.put(StructuredLogger.MDC_RESULT, "SUCCESS");
+        MDC.put(StructuredLogger.MDC_RESULT, "FAILED");
         MDC.put(StructuredLogger.MDC_DURATION_MS, "45");
+        MDC.put(StructuredLogger.MDC_ERROR_CATEGORY, "INSUFFICIENT_BALANCE");
+        MDC.put(StructuredLogger.MDC_EXCEPTION_TYPE, "InsufficientBalanceException");
 
         try {
             LoggingEvent event = new LoggingEvent(
                     "com.banking.banking_system.service.TransactionService",
                     logger,
-                    Level.INFO,
-                    "Transfer completed successfully",
+                    Level.WARN,
+                    "Transfer failed due to insufficient balance",
                     null,
                     null);
             event.setInstant(Instant.now());
@@ -65,10 +69,12 @@ public class StructuredLoggingTest {
             assertTrue(json.contains("\"transactionId\":\"TXN_LOG_001\""));
             assertTrue(json.contains("\"account\":\"ACC_1001\""));
             assertTrue(json.contains("\"operation\":\"TRANSFER\""));
-            assertTrue(json.contains("\"result\":\"SUCCESS\""));
+            assertTrue(json.contains("\"result\":\"FAILED\""));
             assertTrue(json.contains("\"durationMs\":45"));
-            assertTrue(json.contains("\"level\":\"INFO\""));
-            assertTrue(json.contains("\"message\":\"Transfer completed successfully\""));
+            assertTrue(json.contains("\"errorCategory\":\"INSUFFICIENT_BALANCE\""));
+            assertTrue(json.contains("\"exceptionType\":\"InsufficientBalanceException\""));
+            assertTrue(json.contains("\"level\":\"WARN\""));
+            assertTrue(json.contains("\"message\":\"Transfer failed due to insufficient balance\""));
         } finally {
             MDC.clear();
         }
@@ -100,7 +106,7 @@ public class StructuredLoggingTest {
     }
 
     @Test
-    void testTransferStructuredLoggingExecution() {
+    void testTransferStructuredLoggingExecution() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Customer customer = new Customer();
         customer.setName("Transfer Log User " + suffix);
@@ -133,5 +139,12 @@ public class StructuredLoggingTest {
 
         var duplicateResult = transactionService.transferMoney(req);
         assertEquals(result.getId(), duplicateResult.getId());
+
+        Path logFile = Path.of("logs", "banking-system.log");
+        assertTrue(Files.exists(logFile), "Log file logs/banking-system.log should be created");
+        String logContent = Files.readString(logFile);
+        assertTrue(logContent.contains("\"transactionId\":\"TX_LOG_" + suffix + "\""));
+        assertTrue(logContent.contains("\"exceptionType\":\"InsufficientBalanceException\"")
+                || logContent.contains("\"operation\":\"TRANSFER\""));
     }
 }

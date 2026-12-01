@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS failed_transaction (
     id BIGINT NOT NULL AUTO_INCREMENT,
     transaction_id VARCHAR(100) NULL,
     action VARCHAR(30) NOT NULL,
+    source_account_number VARCHAR(20) NULL,
+    destination_account_number VARCHAR(20) NULL,
     error_category VARCHAR(50) NOT NULL,
     reason VARCHAR(500) NOT NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -113,3 +115,5 @@ CREATE TABLE IF NOT EXISTS failed_transaction (
 CREATE INDEX idx_failed_tx_transaction_id ON failed_transaction (transaction_id);
 CREATE INDEX idx_failed_tx_error_category ON failed_transaction (error_category);
 CREATE INDEX idx_failed_tx_created_at ON failed_transaction (created_at);
+CREATE INDEX idx_failed_tx_source_acc ON failed_transaction (source_account_number);
+CREATE INDEX idx_failed_tx_dest_acc ON failed_transaction (destination_account_number);

@@ -3,6 +3,7 @@ package com.banking.banking_system.exception;
 import com.banking.banking_system.logging.StructuredLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,8 +19,10 @@ public class GlobalExceptionHandler {
             InsufficientBalanceException exception) {
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("FAILED")
                 .errorCategory("INSUFFICIENT_BALANCE")
+                .exception(exception)
                 .warn("Handled business exception: " + exception.getMessage());
 
         return ResponseEntity
@@ -32,8 +35,10 @@ public class GlobalExceptionHandler {
             AccountNotFoundException exception) {
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("FAILED")
                 .errorCategory("ACCOUNT_NOT_FOUND")
+                .exception(exception)
                 .warn("Handled account not found exception: " + exception.getMessage());
 
         return ResponseEntity
@@ -46,8 +51,10 @@ public class GlobalExceptionHandler {
             DuplicateTransactionException exception) {
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("REJECTED")
                 .errorCategory("DUPLICATE_TRANSACTION")
+                .exception(exception)
                 .warn("Handled duplicate transaction exception: " + exception.getMessage());
 
         return ResponseEntity
@@ -65,8 +72,10 @@ public class GlobalExceptionHandler {
                         : "VALIDATION_ERROR";
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("REJECTED")
                 .errorCategory(errorCategory)
+                .exception(exception)
                 .warn("Handled invalid transaction exception: " + exception.getMessage());
 
         return ResponseEntity
@@ -79,8 +88,10 @@ public class GlobalExceptionHandler {
             IllegalArgumentException exception) {
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("REJECTED")
                 .errorCategory("VALIDATION_ERROR")
+                .exception(exception)
                 .warn("Handled validation exception: " + exception.getMessage());
 
         return ResponseEntity
@@ -88,12 +99,30 @@ public class GlobalExceptionHandler {
                 .body(exception.getMessage());
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<String> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception) {
+
+        StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
+                .result("FAILED")
+                .errorCategory("DATA_INTEGRITY_VIOLATION")
+                .exception(exception)
+                .warn("Handled data integrity violation: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body("Operation violates a database uniqueness or integrity constraint (duplicate email, account number, or transaction ID).");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<String> handleGeneralException(Exception exception) {
 
         StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
                 .result("FAILED")
                 .errorCategory("UNEXPECTED_ERROR")
+                .exception(exception)
                 .error("Unhandled application exception: " + exception.getMessage(), exception);
 
         return ResponseEntity

@@ -1,11 +1,11 @@
 package com.banking.banking_system.controller;
 
+import com.banking.banking_system.dto.AccountStatusRequest;
+import com.banking.banking_system.dto.DepositRequest;
+import com.banking.banking_system.dto.WithdrawalRequest;
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.service.AccountService;
-import com.banking.banking_system.dto.WithdrawalRequest;
 import org.springframework.web.bind.annotation.*;
-
-import com.banking.banking_system.dto.DepositRequest;
 
 import java.util.List;
 
@@ -45,5 +45,13 @@ public class AccountController {
         return accountService.withdrawMoney(
                 accountNumber,
                 request.getAmount());
+    }
+
+    @PatchMapping("/{accountNumber}/status")
+    public Account updateStatus(
+            @PathVariable String accountNumber,
+            @RequestBody AccountStatusRequest request) {
+
+        return accountService.updateAccountStatus(accountNumber, request.getStatus());
     }
 }

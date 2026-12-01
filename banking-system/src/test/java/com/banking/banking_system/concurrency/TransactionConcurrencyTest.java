@@ -59,6 +59,7 @@ public class TransactionConcurrencyTest {
         account1.setCustomer(customer);
         accountRepository.save(account1);
 
+        
         Account account2 = new Account();
         account2.setAccountNumber("TEST1002");
         account2.setBalance(new BigDecimal("5000"));

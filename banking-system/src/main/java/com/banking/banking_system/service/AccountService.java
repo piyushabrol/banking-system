@@ -46,6 +46,18 @@ public class AccountService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public Account updateAccountStatus(String accountNumber, String status) {
+        if (status == null || (!"ACTIVE".equalsIgnoreCase(status) && !"INACTIVE".equalsIgnoreCase(status))) {
+            throw new InvalidTransactionException("Account status must be ACTIVE or INACTIVE");
+        }
+        Account account = accountRepository
+                .findByAccountNumberForUpdate(accountNumber)
+                .orElseThrow(() -> new AccountNotFoundException("Account not found"));
+        account.setStatus(status.toUpperCase());
+        return accountRepository.save(account);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public Account depositMoney(String accountNumber, BigDecimal amount) {
         long startTime = System.nanoTime();
         String transactionId = null;
@@ -135,9 +147,10 @@ public class AccountService {
                     .result("FAILED")
                     .durationMs(durationMs)
                     .errorCategory(errorCategory)
+                    .exception(ex)
                     .warn("Deposit operation failed: " + ex.getMessage());
 
-            recordFailureSafely(transactionId, "DEPOSIT", errorCategory, ex,
+            recordFailureSafely(transactionId, "DEPOSIT", errorCategory, null, accountNumber, ex,
                     "Deposit failed due to an internal processing error");
             throw ex;
         }
@@ -246,9 +259,10 @@ public class AccountService {
                     .result("FAILED")
                     .durationMs(durationMs)
                     .errorCategory(errorCategory)
+                    .exception(ex)
                     .warn("Withdrawal operation failed: " + ex.getMessage());
 
-            recordFailureSafely(transactionId, "WITHDRAWAL", errorCategory, ex,
+            recordFailureSafely(transactionId, "WITHDRAWAL", errorCategory, accountNumber, null, ex,
                     "Withdrawal failed due to an internal processing error");
             throw ex;
         }
@@ -286,11 +300,19 @@ public class AccountService {
             String transactionId,
             String action,
             String errorCategory,
+            String sourceAccountNumber,
+            String destinationAccountNumber,
             RuntimeException ex,
             String fallbackMessage) {
         try {
             String reason = transactionAuditService.resolveFailureReason(ex, fallbackMessage);
-            transactionAuditService.recordFailure(transactionId, action, errorCategory, reason);
+            transactionAuditService.recordFailure(
+                    transactionId,
+                    action,
+                    errorCategory,
+                    reason,
+                    sourceAccountNumber,
+                    destinationAccountNumber);
         } catch (RuntimeException auditEx) {
             log.error("Failed to persist {} failure audit record: {}", action, auditEx.getMessage());
         }

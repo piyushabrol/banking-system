@@ -32,6 +32,7 @@ public class BankingStructuredLogFormatter implements StructuredLogFormatter<ILo
             members.add("durationMs", event -> parseDuration(getMdc(event, StructuredLogger.MDC_DURATION_MS)))
                     .whenNotNull();
             members.add("errorCategory", event -> getMdc(event, StructuredLogger.MDC_ERROR_CATEGORY)).whenNotNull();
+            members.add("exceptionType", this::resolveExceptionType).whenNotNull();
             members.add("logger", ILoggingEvent::getLoggerName);
             members.add("message", ILoggingEvent::getFormattedMessage);
             members.add("stackTrace", this::formatThrowable).whenNotNull();
@@ -61,6 +62,20 @@ public class BankingStructuredLogFormatter implements StructuredLogFormatter<ILo
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    private String resolveExceptionType(ILoggingEvent event) {
+        String mdcType = getMdc(event, StructuredLogger.MDC_EXCEPTION_TYPE);
+        if (mdcType != null) {
+            return mdcType;
+        }
+        IThrowableProxy throwableProxy = event.getThrowableProxy();
+        if (throwableProxy != null) {
+            String className = throwableProxy.getClassName();
+            int lastDot = className.lastIndexOf('.');
+            return lastDot >= 0 ? className.substring(lastDot + 1) : className;
+        }
+        return null;
     }
 
     private String formatThrowable(ILoggingEvent event) {
