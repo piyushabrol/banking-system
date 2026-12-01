@@ -27,6 +27,53 @@ public class GlobalExceptionHandler {
                 .body(exception.getMessage());
     }
 
+    @ExceptionHandler(AccountNotFoundException.class)
+    public ResponseEntity<String> handleAccountNotFound(
+            AccountNotFoundException exception) {
+
+        StructuredLogger.event(log)
+                .result("FAILED")
+                .errorCategory("ACCOUNT_NOT_FOUND")
+                .warn("Handled account not found exception: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(exception.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateTransactionException.class)
+    public ResponseEntity<String> handleDuplicateTransaction(
+            DuplicateTransactionException exception) {
+
+        StructuredLogger.event(log)
+                .result("REJECTED")
+                .errorCategory("DUPLICATE_TRANSACTION")
+                .warn("Handled duplicate transaction exception: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidTransactionException.class)
+    public ResponseEntity<String> handleInvalidTransaction(
+            InvalidTransactionException exception) {
+
+        String errorCategory = (exception.getMessage() != null
+                && exception.getMessage().toLowerCase().contains("inactive"))
+                        ? "ACCOUNT_INACTIVE"
+                        : "VALIDATION_ERROR";
+
+        StructuredLogger.event(log)
+                .result("REJECTED")
+                .errorCategory(errorCategory)
+                .warn("Handled invalid transaction exception: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(exception.getMessage());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> handleIllegalArgument(
             IllegalArgumentException exception) {

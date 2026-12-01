@@ -1,7 +1,10 @@
 package com.banking.banking_system.service;
 
 import com.banking.banking_system.entity.TransactionAudit;
+import com.banking.banking_system.exception.AccountNotFoundException;
+import com.banking.banking_system.exception.DuplicateTransactionException;
 import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.exception.InvalidTransactionException;
 import com.banking.banking_system.repository.TransactionAuditRepository;
 import com.banking.banking_system.repository.TransactionRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -70,7 +73,11 @@ public class TransactionAuditService {
         if (exception == null) {
             return sanitizeReason(fallbackMessage, "Transaction failed");
         }
-        if (exception instanceof InsufficientBalanceException || exception instanceof IllegalArgumentException) {
+        if (exception instanceof InsufficientBalanceException
+                || exception instanceof AccountNotFoundException
+                || exception instanceof InvalidTransactionException
+                || exception instanceof DuplicateTransactionException
+                || exception instanceof IllegalArgumentException) {
             return sanitizeReason(exception.getMessage(), fallbackMessage);
         }
         if (exception.getClass() == RuntimeException.class && exception.getCause() == null) {

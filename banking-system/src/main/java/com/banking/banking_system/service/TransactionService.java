@@ -3,7 +3,10 @@ package com.banking.banking_system.service;
 import com.banking.banking_system.dto.TransferRequest;
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Transaction;
+import com.banking.banking_system.exception.AccountNotFoundException;
+import com.banking.banking_system.exception.DuplicateTransactionException;
 import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.exception.InvalidTransactionException;
 import com.banking.banking_system.logging.StructuredLogger;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.TransactionRepository;
@@ -51,7 +54,7 @@ public class TransactionService {
 
                 // Check whether the account exists
                 accountRepository.findByAccountNumber(accountNumber)
-                                .orElseThrow(() -> new RuntimeException("Account not found"));
+                                .orElseThrow(() -> new AccountNotFoundException("Account not found"));
 
                 // Find transactions where account is sender or receiver
                 return transactionRepository
@@ -86,7 +89,7 @@ public class TransactionService {
                                                 .durationMs(durationMs)
                                                 .errorCategory("VALIDATION_ERROR")
                                                 .warn("Transfer rejected: request is null");
-                                throw new IllegalArgumentException("Transfer request is required");
+                                throw new InvalidTransactionException("Transfer request is required");
                         }
 
                         // 2. Validate transaction ID
@@ -100,7 +103,7 @@ public class TransactionService {
                                                 .durationMs(durationMs)
                                                 .errorCategory("VALIDATION_ERROR")
                                                 .warn("Transfer rejected: Transaction ID is required");
-                                throw new IllegalArgumentException("Transaction ID is required");
+                                throw new InvalidTransactionException("Transaction ID is required");
                         }
 
 
@@ -115,7 +118,7 @@ public class TransactionService {
                                                 .durationMs(durationMs)
                                                 .errorCategory("VALIDATION_ERROR")
                                                 .warn("Transfer rejected: Source and destination account numbers are required");
-                                throw new IllegalArgumentException("Account numbers are required");
+                                throw new InvalidTransactionException("Account numbers are required");
                         }
 
                         // 4. Validate amount
@@ -130,7 +133,7 @@ public class TransactionService {
                                                 .durationMs(durationMs)
                                                 .errorCategory("VALIDATION_ERROR")
                                                 .warn("Transfer rejected: Amount must be greater than zero");
-                                throw new IllegalArgumentException(
+                                throw new InvalidTransactionException(
                                                 "Transfer amount must be greater than zero");
                         }
 
@@ -146,7 +149,7 @@ public class TransactionService {
                                                 .durationMs(durationMs)
                                                 .errorCategory("VALIDATION_ERROR")
                                                 .warn("Transfer rejected: Cannot transfer money to the same account");
-                                throw new IllegalArgumentException(
+                                throw new InvalidTransactionException(
                                                 "Cannot transfer money to the same account");
                         }
 
@@ -182,7 +185,7 @@ public class TransactionService {
                                                                 .errorCategory("ACCOUNT_NOT_FOUND")
                                                                 .warn("Transfer failed: Account not found for "
                                                                                 + firstAccountNumber);
-                                                return new RuntimeException("Account not found");
+                                                return new AccountNotFoundException("Account not found");
                                         });
 
                         Account secondAccount = accountRepository
@@ -199,7 +202,7 @@ public class TransactionService {
                                                                 .errorCategory("ACCOUNT_NOT_FOUND")
                                                                 .warn("Transfer failed: Account not found for "
                                                                                 + secondAccountNumber);
-                                                return new RuntimeException("Account not found");
+                                                return new AccountNotFoundException("Account not found");
                                         });
 
                         // Identify sender and receiver correctly
@@ -252,7 +255,7 @@ public class TransactionService {
                                                 .warn("Transfer failed: Both accounts must be ACTIVE (from="
                                                                 + fromAccount.getStatus() + ", to="
                                                                 + toAccount.getStatus() + ")");
-                                throw new IllegalArgumentException(
+                                throw new InvalidTransactionException(
                                                 "Both accounts must be ACTIVE");
                         }
 
@@ -335,7 +338,11 @@ public class TransactionService {
                         long durationMs = StructuredLogger.elapsedMillis(startTime);
                         String category = resolveTransferErrorCategory(ex);
 
-                        if (ex instanceof InsufficientBalanceException || ex instanceof IllegalArgumentException
+                        if (ex instanceof InsufficientBalanceException
+                                        || ex instanceof AccountNotFoundException
+                                        || ex instanceof InvalidTransactionException
+                                        || ex instanceof DuplicateTransactionException
+                                        || ex instanceof IllegalArgumentException
                                         || ex instanceof org.springframework.dao.CannotAcquireLockException
                                         || (ex.getMessage() != null && (ex.getMessage().contains("Account not found")
                                                         || ex.getMessage().toLowerCase().contains("deadlock")))) {
@@ -369,6 +376,18 @@ public class TransactionService {
         private String resolveTransferErrorCategory(RuntimeException ex) {
                 if (ex instanceof InsufficientBalanceException) {
                         return "INSUFFICIENT_BALANCE";
+                }
+                if (ex instanceof AccountNotFoundException) {
+                        return "ACCOUNT_NOT_FOUND";
+                }
+                if (ex instanceof DuplicateTransactionException) {
+                        return "DUPLICATE_TRANSACTION";
+                }
+                if (ex instanceof InvalidTransactionException) {
+                        if (ex.getMessage() != null && ex.getMessage().toLowerCase().contains("active")) {
+                                return "ACCOUNT_INACTIVE";
+                        }
+                        return "VALIDATION_ERROR";
                 }
                 if (ex instanceof IllegalArgumentException) {
                         return "VALIDATION_ERROR";

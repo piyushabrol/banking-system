@@ -3,7 +3,9 @@ package com.banking.banking_system.service;
 
 import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Transaction;
+import com.banking.banking_system.exception.AccountNotFoundException;
 import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.exception.InvalidTransactionException;
 import com.banking.banking_system.logging.StructuredLogger;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.TransactionRepository;
@@ -64,7 +66,7 @@ public class AccountService {
                         .errorCategory("VALIDATION_ERROR")
                         .warn("Deposit rejected: Deposit amount must be greater than zero");
 
-                throw new RuntimeException("Deposit amount must be greater than zero");
+                throw new InvalidTransactionException("Deposit amount must be greater than zero");
             }
 
             Account account = accountRepository
@@ -78,7 +80,7 @@ public class AccountService {
                                 .durationMs(durationMs)
                                 .errorCategory("ACCOUNT_NOT_FOUND")
                                 .warn("Deposit failed: Account not found for " + accountNumber);
-                        return new RuntimeException("Account not found");
+                        return new AccountNotFoundException("Account not found");
                     });
 
             if (!"ACTIVE".equals(account.getStatus())) {
@@ -91,7 +93,7 @@ public class AccountService {
                         .errorCategory("ACCOUNT_INACTIVE")
                         .warn("Deposit failed: Cannot deposit into an inactive account " + accountNumber);
 
-                throw new RuntimeException("Cannot deposit into an inactive account");
+                throw new InvalidTransactionException("Cannot deposit into an inactive account");
             }
 
             account.setBalance(account.getBalance().add(amount));
@@ -161,7 +163,7 @@ public class AccountService {
                         .errorCategory("VALIDATION_ERROR")
                         .warn("Withdrawal rejected: Withdrawal amount must be greater than zero");
 
-                throw new RuntimeException("Withdrawal amount must be greater than zero");
+                throw new InvalidTransactionException("Withdrawal amount must be greater than zero");
             }
 
             Account account = accountRepository
@@ -175,7 +177,7 @@ public class AccountService {
                                 .durationMs(durationMs)
                                 .errorCategory("ACCOUNT_NOT_FOUND")
                                 .warn("Withdrawal failed: Account not found for " + accountNumber);
-                        return new RuntimeException("Account not found");
+                        return new AccountNotFoundException("Account not found");
                     });
 
             if (!"ACTIVE".equals(account.getStatus())) {
@@ -188,7 +190,7 @@ public class AccountService {
                         .errorCategory("ACCOUNT_INACTIVE")
                         .warn("Withdrawal failed: Cannot withdraw from an inactive account " + accountNumber);
 
-                throw new RuntimeException("Cannot withdraw from an inactive account");
+                throw new InvalidTransactionException("Cannot withdraw from an inactive account");
             }
 
             if (account.getBalance().compareTo(amount) < 0) {
@@ -253,6 +255,15 @@ public class AccountService {
     private String resolveAccountErrorCategory(RuntimeException ex) {
         if (ex instanceof InsufficientBalanceException) {
             return "INSUFFICIENT_BALANCE";
+        }
+        if (ex instanceof AccountNotFoundException) {
+            return "ACCOUNT_NOT_FOUND";
+        }
+        if (ex instanceof InvalidTransactionException) {
+            if (ex.getMessage() != null && ex.getMessage().toLowerCase().contains("inactive")) {
+                return "ACCOUNT_INACTIVE";
+            }
+            return "VALIDATION_ERROR";
         }
         if (ex.getMessage() != null) {
             String msg = ex.getMessage().toLowerCase();

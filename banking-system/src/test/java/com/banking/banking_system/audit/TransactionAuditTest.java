@@ -5,7 +5,9 @@ import com.banking.banking_system.entity.Account;
 import com.banking.banking_system.entity.Customer;
 import com.banking.banking_system.entity.Transaction;
 import com.banking.banking_system.entity.TransactionAudit;
+import com.banking.banking_system.exception.AccountNotFoundException;
 import com.banking.banking_system.exception.InsufficientBalanceException;
+import com.banking.banking_system.exception.InvalidTransactionException;
 import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.CustomerRepository;
 import com.banking.banking_system.repository.TransactionAuditRepository;
@@ -203,7 +205,7 @@ public class TransactionAuditTest {
         missingReq.setToAccountNumber("NO_SUCH_" + suffix);
         missingReq.setAmount(new BigDecimal("50.00"));
 
-        assertThrows(RuntimeException.class, () -> transactionService.transferMoney(missingReq));
+        assertThrows(AccountNotFoundException.class, () -> transactionService.transferMoney(missingReq));
         List<TransactionAudit> missingAudits = transactionAuditRepository.findByTransactionId(missingTxId);
         assertEquals(1, missingAudits.size());
         assertEquals("TRANSFER", missingAudits.get(0).getAction());
@@ -218,7 +220,7 @@ public class TransactionAuditTest {
         inactiveReq.setToAccountNumber(inactiveAcc);
         inactiveReq.setAmount(new BigDecimal("50.00"));
 
-        assertThrows(IllegalArgumentException.class, () -> transactionService.transferMoney(inactiveReq));
+        assertThrows(InvalidTransactionException.class, () -> transactionService.transferMoney(inactiveReq));
         List<TransactionAudit> inactiveAudits = transactionAuditRepository.findByTransactionId(inactiveTxId);
         assertEquals(1, inactiveAudits.size());
         assertEquals("TRANSFER", inactiveAudits.get(0).getAction());
@@ -233,7 +235,7 @@ public class TransactionAuditTest {
         badAmtReq.setToAccountNumber(inactiveAcc);
         badAmtReq.setAmount(new BigDecimal("-10.00"));
 
-        assertThrows(IllegalArgumentException.class, () -> transactionService.transferMoney(badAmtReq));
+        assertThrows(InvalidTransactionException.class, () -> transactionService.transferMoney(badAmtReq));
         List<TransactionAudit> badAmtAudits = transactionAuditRepository.findByTransactionId(badAmtTxId);
         assertEquals(1, badAmtAudits.size());
         assertEquals("FAILED", badAmtAudits.get(0).getStatus());
@@ -242,11 +244,21 @@ public class TransactionAuditTest {
         // Missing account on deposit
         int failedDepositsBefore = transactionAuditRepository
                 .findByActionAndStatus("DEPOSIT", "FAILED").size();
-        assertThrows(RuntimeException.class,
+        assertThrows(AccountNotFoundException.class,
                 () -> accountService.depositMoney("NO_SUCH_" + suffix, new BigDecimal("100.00")));
         List<TransactionAudit> failedDepositsAfter = transactionAuditRepository
                 .findByActionAndStatus("DEPOSIT", "FAILED");
         assertEquals(failedDepositsBefore + 1, failedDepositsAfter.size());
+
+        // Invalid amount and inactive account on deposit/withdrawal
+        assertThrows(InvalidTransactionException.class,
+                () -> accountService.depositMoney(activeAcc, BigDecimal.ZERO));
+        assertThrows(InvalidTransactionException.class,
+                () -> accountService.depositMoney(inactiveAcc, new BigDecimal("50.00")));
+        assertThrows(AccountNotFoundException.class,
+                () -> accountService.withdrawMoney("NO_SUCH_" + suffix, new BigDecimal("50.00")));
+        assertThrows(InvalidTransactionException.class,
+                () -> accountService.withdrawMoney(inactiveAcc, new BigDecimal("50.00")));
     }
 
     @Test
