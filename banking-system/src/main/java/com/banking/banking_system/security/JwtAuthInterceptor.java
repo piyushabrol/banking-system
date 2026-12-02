@@ -29,6 +29,11 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             return true; // CORS preflight
         }
 
+        // Prevent browsers from caching authenticated API responses across Back/Forward navigation
+        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+        response.setHeader("Pragma", "no-cache");
+        response.setDateHeader("Expires", 0);
+
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             throw new UnauthorizedException("Authentication required. Please login.");

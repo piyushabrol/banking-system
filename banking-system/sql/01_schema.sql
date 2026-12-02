@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS customer (
     id BIGINT NOT NULL AUTO_INCREMENT,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(100) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT pk_customer PRIMARY KEY (id),
     CONSTRAINT uk_customer_email UNIQUE (email),

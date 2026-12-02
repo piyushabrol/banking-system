@@ -104,32 +104,18 @@ body {
 }
 
 .login-wrap {
-  margin-top: 24px;
-}
-
-.login-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 20px;
-}
-
-.admin-box {
+  margin-top: 28px;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
 }
 
-.admin-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 12px;
-  font-size: 0.88rem;
-  color: #334155;
+.login-card {
+  width: 100%;
+  max-width: 500px;
+}
+
+.login-tabs {
+  margin-bottom: 16px;
 }
 
 .tabs {
@@ -432,4 +418,85 @@ th {
   padding: 6px 14px;
   border-radius: 999px;
   letter-spacing: 0.02em;
+}
+
+.selected-row {
+  background: #eff6ff !important;
+}
+
+.seq-wrap {
+  overflow-x: auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.seq-svg {
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  display: block;
+}
+
+.seq-lifeline {
+  stroke: #cbd5e1;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+.seq-actor-box {
+  fill: #0f172a;
+  stroke: #1e293b;
+}
+
+.seq-actor-text {
+  fill: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seq-label {
+  fill: #0f172a;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.seq-note-text {
+  fill: #0f172a;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.diagram-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.legend-dot.ok { background: #059669; }
+.legend-dot.wait { background: #d97706; }
+.legend-dot.err { background: #dc2626; }
+.legend-dot.info { background: #2563eb; }
+
+.expected-banner {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.86rem;
 }

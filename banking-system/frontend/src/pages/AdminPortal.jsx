@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest, formatMoney, formatTime } from '../api';
+import SequenceDiagram from '../components/SequenceDiagram';
+import { TEST_DIAGRAMS } from '../testDiagrams';
 import AccountsPage from './AccountsPage';
 
 export default function AdminPortal({
@@ -25,6 +27,7 @@ export default function AdminPortal({
   // 5 Live Test Cases state
   const [testResults, setTestResults] = useState({});
   const [runningAll, setRunningAll] = useState(false);
+  const [selectedDiagramId, setSelectedDiagramId] = useState(1);
 
   useEffect(() => {
     if (customers.length > 0 && !selectedCustomerId) {
@@ -492,36 +495,102 @@ export default function AdminPortal({
         </div>
       )}
 
-      {/* ADMIN TAB 2: 5 MANDATORY TEST CASES */}
+      {/* ADMIN TAB 2: 5 MANDATORY TEST CASES + SEQUENCE DIAGRAMS */}
       {adminTab === 'tests' && (
-        <div className="card">
-          <div className="card-top">
-            <h3>5 Mandatory Live Test Cases</h3>
-            <button type="button" className="btn primary" disabled={runningAll} onClick={runAllTests}>
-              {runningAll ? 'Running...' : 'Run All 5 Tests'}
-            </button>
+        <div className="page-stack">
+          <div className="card">
+            <div className="card-top">
+              <div>
+                <h3>5 Mandatory Live Test Cases</h3>
+                <p className="muted">Click any test row or "View Diagram" to inspect its step-by-step concurrency &amp; database flow</p>
+              </div>
+              <button type="button" className="btn primary" disabled={runningAll} onClick={runAllTests}>
+                {runningAll ? 'Running...' : 'Run All 5 Tests'}
+              </button>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Test Case</th><th>Status</th><th>Result Details</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {testCases.map((tc) => {
+                    const res = testResults[tc.id];
+                    const tagClass = res?.status === 'PASS' ? 'ok' : res?.status === 'FAIL' ? 'err' : 'warn';
+                    const isSelected = selectedDiagramId === tc.id;
+                    return (
+                      <tr key={tc.id} className={isSelected ? 'selected-row' : ''}>
+                        <td><strong>{tc.title}</strong></td>
+                        <td>{res ? <span className={`tag ${tagClass}`}>{res.status}</span> : <span className="muted">Not run</span>}</td>
+                        <td className="mono">{res?.detail || '-'}</td>
+                        <td>
+                          <div className="row">
+                            <button
+                              type="button"
+                              className="btn small primary"
+                              onClick={() => {
+                                setSelectedDiagramId(tc.id);
+                                tc.fn();
+                              }}
+                            >
+                              Run
+                            </button>
+                            <button
+                              type="button"
+                              className="btn small"
+                              onClick={() => setSelectedDiagramId(tc.id)}
+                            >
+                              {isSelected ? 'Viewing Diagram' : 'View Diagram'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Test Case</th><th>Status</th><th>Result Details</th><th>Action</th></tr>
-              </thead>
-              <tbody>
-                {testCases.map((tc) => {
-                  const res = testResults[tc.id];
-                  const tagClass = res?.status === 'PASS' ? 'ok' : res?.status === 'FAIL' ? 'err' : 'warn';
-                  return (
-                    <tr key={tc.id}>
-                      <td><strong>{tc.title}</strong></td>
-                      <td>{res ? <span className={`tag ${tagClass}`}>{res.status}</span> : <span className="muted">Not run</span>}</td>
-                      <td className="mono">{res?.detail || '-'}</td>
-                      <td><button type="button" className="btn small" onClick={tc.fn}>Run</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+
+          {TEST_DIAGRAMS[selectedDiagramId] && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>Architecture &amp; Sequence Diagram — {testCases.find((t) => t.id === selectedDiagramId)?.title}</h3>
+                  <p className="muted">{TEST_DIAGRAMS[selectedDiagramId].summary}</p>
+                </div>
+                <div className="tabs">
+                  {testCases.map((tc) => (
+                    <button
+                      key={tc.id}
+                      type="button"
+                      className={`tab ${selectedDiagramId === tc.id ? 'active' : ''}`}
+                      onClick={() => setSelectedDiagramId(tc.id)}
+                    >
+                      Test #{tc.id}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="diagram-legend">
+                <span><i className="legend-dot ok" /> Committed / Acquired</span>
+                <span><i className="legend-dot wait" /> Waiting on Row Lock</span>
+                <span><i className="legend-dot err" /> Rejected / Rolled Back</span>
+                <span><i className="legend-dot info" /> System Invariant</span>
+              </div>
+
+              <SequenceDiagram
+                title={testCases.find((t) => t.id === selectedDiagramId)?.title}
+                actors={TEST_DIAGRAMS[selectedDiagramId].actors}
+                steps={TEST_DIAGRAMS[selectedDiagramId].steps}
+              />
+
+              <div className="expected-banner">
+                <strong>Expected Guarantee:</strong> {TEST_DIAGRAMS[selectedDiagramId].expected}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -22,19 +22,29 @@ export default function App() {
     }, 3000);
   }
 
-  function saveSession(next) {
-    storeSession(next);
-    setSession(next);
-  }
-
-  function logout() {
-    saveSession(null);
+  function clearAuthState() {
+    storeSession(null);
+    setSession(null);
     setCustomers([]);
     setAccounts([]);
     setRecipients([]);
     setTransactions([]);
     setAudits([]);
     setFailedTransactions([]);
+  }
+
+  function handleLogin(next) {
+    storeSession(next);
+    setSession(next);
+    // Push a guarded history state so pressing Back triggers popstate & logs out
+    window.history.replaceState({ auth: false }, '', '/');
+    window.history.pushState({ auth: true }, '', '/#portal');
+  }
+
+  function logout() {
+    clearAuthState();
+    // Push clean unauthenticated state to truncate Forward history
+    window.history.pushState({ auth: false }, '', '/');
   }
 
   async function loadAllData() {
@@ -70,14 +80,50 @@ export default function App() {
     }
   }
 
-  // Token expired / rejected by the API -> back to the login screen
+  // Ensure Back/Forward navigation invalidates the session and never reopens an account without password
   useEffect(() => {
+    if (getSession() && !window.history.state?.auth) {
+      window.history.replaceState({ auth: false }, '', '/');
+      window.history.pushState({ auth: true }, '', '/#portal');
+    }
+
+    function handlePopState() {
+      if (getSession()) {
+        clearAuthState();
+        // Truncate Forward history so the Forward arrow cannot reopen the portal
+        window.history.pushState({ auth: false }, '', '/');
+        notify('Session closed. Please enter your password to login again.', 'error');
+      } else {
+        setSession(null);
+        if (window.location.hash) {
+          window.history.replaceState({ auth: false }, '', '/');
+        }
+      }
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted || !getSession()) {
+        clearAuthState();
+        if (window.location.hash) {
+          window.history.replaceState({ auth: false }, '', '/');
+        }
+      }
+    }
+
     function handleExpired() {
-      setSession(null);
+      clearAuthState();
+      window.history.replaceState({ auth: false }, '', '/');
       notify('Session expired. Please login again.', 'error');
     }
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('auth-expired', handleExpired);
-    return () => window.removeEventListener('auth-expired', handleExpired);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('auth-expired', handleExpired);
+    };
   }, []);
 
   // Load data whenever a (new) session becomes active
@@ -123,7 +169,7 @@ export default function App() {
           </div>
         )}
 
-        {!session && <LoginPage onLogin={saveSession} notify={notify} />}
+        {!session && <LoginPage onLogin={handleLogin} notify={notify} />}
 
         {session?.role === 'CUSTOMER' && session.customer && (
           <CustomerPortal
