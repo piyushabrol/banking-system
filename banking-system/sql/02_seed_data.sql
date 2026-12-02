@@ -16,13 +16,15 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- -----------------------------------------------------------------------------
 -- 1. Seed Customers
+--    Default login password for all seeded demo customers: Pass@123
+--    (Stored as BCrypt hash in password_hash)
 -- -----------------------------------------------------------------------------
-INSERT INTO customer (id, name, email, created_at) VALUES
-(1, 'Aarav Sharma',  'aarav.sharma@bankdemo.com',  '2026-11-20 09:00:00.000000'),
-(2, 'Priya Verma',   'priya.verma@bankdemo.com',   '2026-11-20 09:15:00.000000'),
-(3, 'Rohan Mehta',   'rohan.mehta@bankdemo.com',   '2026-11-21 10:30:00.000000'),
-(4, 'Sneha Kapoor',  'sneha.kapoor@bankdemo.com',  '2026-11-22 11:00:00.000000'),
-(5, 'Vikram Nair',   'vikram.nair@bankdemo.com',   '2026-11-23 14:20:00.000000');
+INSERT INTO customer (id, name, email, password_hash, created_at) VALUES
+(1, 'Aarav Sharma',  'aarav.sharma@bankdemo.com',  '$2a$10$2TNpOD7RObUkR4ALZxMzHu5r5MZKiboIHFr2cUW935lOBmdqBJbPG', '2026-11-20 09:00:00.000000'),
+(2, 'Priya Verma',   'priya.verma@bankdemo.com',   '$2a$10$2TNpOD7RObUkR4ALZxMzHu5r5MZKiboIHFr2cUW935lOBmdqBJbPG', '2026-11-20 09:15:00.000000'),
+(3, 'Rohan Mehta',   'rohan.mehta@bankdemo.com',   '$2a$10$2TNpOD7RObUkR4ALZxMzHu5r5MZKiboIHFr2cUW935lOBmdqBJbPG', '2026-11-21 10:30:00.000000'),
+(4, 'Sneha Kapoor',  'sneha.kapoor@bankdemo.com',  '$2a$10$2TNpOD7RObUkR4ALZxMzHu5r5MZKiboIHFr2cUW935lOBmdqBJbPG', '2026-11-22 11:00:00.000000'),
+(5, 'Vikram Nair',   'vikram.nair@bankdemo.com',   '$2a$10$2TNpOD7RObUkR4ALZxMzHu5r5MZKiboIHFr2cUW935lOBmdqBJbPG', '2026-11-23 14:20:00.000000');
 
 -- -----------------------------------------------------------------------------
 -- 2. Seed Accounts (7 ACTIVE, 1 INACTIVE)
@@ -94,9 +96,11 @@ INSERT INTO transaction_audit (transaction_id, action, status, reason, timestamp
 -- -----------------------------------------------------------------------------
 -- 5. Seed Failed Transactions for Investigation Reports
 -- -----------------------------------------------------------------------------
-INSERT INTO failed_transaction (transaction_id, action, error_category, reason, created_at) VALUES
-('TXN-FAIL-101', 'TRANSFER',   'INSUFFICIENT_BALANCE', 'Insufficient balance',                     '2026-11-27 14:10:00.000000'),
-('TXN-FAIL-102', 'WITHDRAWAL', 'INSUFFICIENT_BALANCE', 'Insufficient balance',                     '2026-11-27 15:20:00.000000'),
-('TXN-FAIL-103', 'TRANSFER',   'ACCOUNT_INACTIVE',     'Both accounts must be ACTIVE',             '2026-11-28 10:15:00.000000'),
-('TXN-FAIL-104', 'TRANSFER',   'ACCOUNT_NOT_FOUND',    'Account not found',                        '2026-11-28 12:00:00.000000'),
-('TXN-FAIL-105', 'DEPOSIT',    'VALIDATION_ERROR',     'Deposit amount must be greater than zero', '2026-11-28 13:30:00.000000');
+INSERT INTO failed_transaction (
+    transaction_id, action, source_account_number, destination_account_number, error_category, reason, created_at
+) VALUES
+('TXN-FAIL-101', 'TRANSFER',   'ACC1002', 'ACC2001', 'INSUFFICIENT_BALANCE', 'Insufficient balance',                     '2026-11-27 14:10:00.000000'),
+('TXN-FAIL-102', 'WITHDRAWAL', 'ACC5002', NULL,      'INSUFFICIENT_BALANCE', 'Insufficient balance',                     '2026-11-27 15:20:00.000000'),
+('TXN-FAIL-103', 'TRANSFER',   'ACC3002', 'ACC1001', 'ACCOUNT_INACTIVE',     'Both accounts must be ACTIVE',             '2026-11-28 10:15:00.000000'),
+('TXN-FAIL-104', 'TRANSFER',   'ACC1001', 'ACC9999', 'ACCOUNT_NOT_FOUND',    'Account not found',                        '2026-11-28 12:00:00.000000'),
+('TXN-FAIL-105', 'DEPOSIT',    NULL,      'ACC4001', 'VALIDATION_ERROR',     'Deposit amount must be greater than zero', '2026-11-28 13:30:00.000000');

@@ -1,0 +1,55 @@
+erDiagram
+    CUSTOMER ||--o{ ACCOUNT : "owns (1:N)"
+    ACCOUNT ||--o{ TRANSACTIONS : "debited as source (0:N)"
+    ACCOUNT ||--o{ TRANSACTIONS : "credited as destination (0:N)"
+    TRANSACTIONS ||--o{ TRANSACTION_AUDIT : "logged via transaction_id"
+    TRANSACTIONS |o--o{ FAILED_TRANSACTION : "investigated on rollback"
+
+    CUSTOMER {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR_100 name "NOT NULL, CHECK len(trim(name)) > 0"
+        VARCHAR_255 email UK "NOT NULL, UNIQUE (uk_customer_email)"
+        VARCHAR_100 password_hash "NULLABLE (BCrypt hash)"
+        DATETIME_6 created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP(6)"
+    }
+
+    ACCOUNT {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR_20 account_number UK "NOT NULL, UNIQUE (uk_account_number)"
+        DECIMAL_15_2 balance "NOT NULL, CHECK (balance >= 0.00)"
+        VARCHAR_20 status "NOT NULL, CHECK IN ('ACTIVE','INACTIVE')"
+        BIGINT customer_id FK "NOT NULL -> customer(id), IDX idx_account_customer_id"
+        DATETIME_6 created_at "NOT NULL, DEFAULT CURRENT_TIMESTAMP(6)"
+    }
+
+    TRANSACTIONS {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR_50 transaction_id UK "NOT NULL, UNIQUE (uk_transactions_transaction_id)"
+        BIGINT source_account_id FK "NULLABLE -> account(id), IDX idx_tx_source_created"
+        BIGINT destination_account_id FK "NULLABLE -> account(id), IDX idx_tx_dest_created"
+        DECIMAL_15_2 amount "NOT NULL, CHECK (amount > 0.00)"
+        VARCHAR_20 type "NOT NULL, CHECK IN ('DEPOSIT','WITHDRAWAL','TRANSFER')"
+        VARCHAR_20 status "NOT NULL, CHECK IN ('PENDING','SUCCESS','FAILED','REJECTED')"
+        VARCHAR_255 failure_reason "NULLABLE"
+        DATETIME_6 created_at "NOT NULL, IDX idx_tx_status_type_created, idx_tx_created_at"
+    }
+
+    TRANSACTION_AUDIT {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR_100 transaction_id "NULLABLE (Logical ref, REQUIRES_NEW), IDX idx_audit_transaction_id"
+        VARCHAR_30 action "NOT NULL (DEPOSIT | WITHDRAWAL | TRANSFER)"
+        VARCHAR_20 status "NOT NULL, CHECK IN ('SUCCESS','FAILED','REJECTED')"
+        VARCHAR_500 reason "NOT NULL"
+        DATETIME_6 timestamp "NOT NULL, IDX idx_audit_action_status_ts"
+    }
+
+    FAILED_TRANSACTION {
+        BIGINT id PK "AUTO_INCREMENT"
+        VARCHAR_100 transaction_id "NULLABLE (Logical ref, REQUIRES_NEW), IDX idx_failed_tx_transaction_id"
+        VARCHAR_30 action "NOT NULL"
+        VARCHAR_20 source_account_number "NULLABLE, IDX idx_failed_tx_source_acc"
+        VARCHAR_20 destination_account_number "NULLABLE, IDX idx_failed_tx_dest_acc"
+        VARCHAR_50 error_category "NOT NULL, IDX idx_failed_tx_error_category"
+        VARCHAR_500 reason "NOT NULL"
+        DATETIME_6 created_at "NOT NULL, IDX idx_failed_tx_created_at"
+    }

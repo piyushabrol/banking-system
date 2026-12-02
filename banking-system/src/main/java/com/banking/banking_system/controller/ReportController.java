@@ -35,12 +35,18 @@ public class ReportController {
 
     @GetMapping("/audit")
     public List<TransactionAudit> getAuditLogs() {
-        return transactionAuditRepository.findAllByOrderByTimestampDesc();
+        return transactionAuditRepository.findAll(
+                org.springframework.data.domain.PageRequest.of(
+                        0, 250, Sort.by(Sort.Direction.DESC, "timestamp", "id")))
+                .getContent();
     }
 
     @GetMapping("/failed-transactions")
     public List<FailedTransaction> getFailedTransactions() {
-        return failedTransactionRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        return failedTransactionRepository.findAll(
+                org.springframework.data.domain.PageRequest.of(
+                        0, 250, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+                .getContent();
     }
 
     @GetMapping("/reports/summary")

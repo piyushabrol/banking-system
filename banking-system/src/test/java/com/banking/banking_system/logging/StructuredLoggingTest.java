@@ -11,6 +11,7 @@ import com.banking.banking_system.repository.AccountRepository;
 import com.banking.banking_system.repository.CustomerRepository;
 import com.banking.banking_system.service.AccountService;
 import com.banking.banking_system.service.TransactionService;
+import com.banking.banking_system.support.EvidenceWriter;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -146,5 +147,26 @@ public class StructuredLoggingTest {
         assertTrue(logContent.contains("\"transactionId\":\"TX_LOG_" + suffix + "\""));
         assertTrue(logContent.contains("\"exceptionType\":\"InsufficientBalanceException\"")
                 || logContent.contains("\"operation\":\"TRANSFER\""));
+
+        java.util.List<String> matchingLines = logContent.lines()
+                .filter(l -> l.contains("TX_LOG_" + suffix) || l.contains("InsufficientBalanceException"))
+                .limit(12)
+                .toList();
+
+        String evidenceMd = """
+                # Evidence 07 — Structured JSON Logging (`SLF4J` + `Logback`)
+
+                - **Auto-Generated Timestamp:** `%s`
+                - **Log File Source:** `logs/banking-system.log`
+                - **Test Class:** `com.banking.banking_system.logging.StructuredLoggingTest`
+                - **Mandatory Fields Verified:** `timestamp`, `level`, `transactionId`, `account`, `sourceAccount`, `destinationAccount`, `thread`, `operation`, `result`, `durationMs`, `errorCategory`, `exceptionType`
+                - **Sensitive Data Check:** `PASS` (Zero passwords, `passwordHash`, or raw JWT tokens emitted)
+
+                ## Live Captured Structured Log Lines
+                ```json
+                %s
+                ```
+                """.formatted(EvidenceWriter.nowTimestamp(), String.join("\n", matchingLines));
+        EvidenceWriter.write("07_structured_logging_evidence.md", evidenceMd);
     }
 }

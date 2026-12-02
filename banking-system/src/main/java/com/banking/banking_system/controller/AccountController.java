@@ -49,6 +49,9 @@ public class AccountController {
     public List<RecipientView> getRecipients() {
         return accountService.getAllAccounts().stream()
                 .filter(a -> "ACTIVE".equals(a.getStatus()))
+                .filter(a -> a.getCustomer() == null
+                        || a.getCustomer().getEmail() == null
+                        || !a.getCustomer().getEmail().endsWith("@benchmark.local"))
                 .map(a -> new RecipientView(
                         a.getAccountNumber(),
                         a.getCustomer() != null ? a.getCustomer().getName() : "Customer"))

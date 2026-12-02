@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { apiRequest, formatMoney, formatTime } from '../api';
-import SequenceDiagram from '../components/SequenceDiagram';
-import { TEST_DIAGRAMS } from '../testDiagrams';
 import AccountsPage from './AccountsPage';
 
 export default function AdminPortal({
@@ -23,11 +21,6 @@ export default function AdminPortal({
   const [minN, setMinN] = useState(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [customerHistory, setCustomerHistory] = useState([]);
-
-  // 5 Live Test Cases state
-  const [testResults, setTestResults] = useState({});
-  const [runningAll, setRunningAll] = useState(false);
-  const [selectedDiagramId, setSelectedDiagramId] = useState(1);
 
   useEffect(() => {
     if (customers.length > 0 && !selectedCustomerId) {
@@ -72,172 +65,6 @@ export default function AdminPortal({
     }
   }
 
-  // ---- 5 Mandatory Live Test Cases ----
-  function setTestStatus(id, status, detail) {
-    setTestResults((prev) => ({ ...prev, [id]: { status, detail } }));
-  }
-
-  async function ensureCustomer() {
-    if (customers.length > 0) return customers[0].id;
-    const created = await apiRequest('/api/customers', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'Test Runner User', email: `test_${Date.now()}@example.com` }),
-    });
-    return created.id;
-  }
-
-  async function createTestAccount(custId, prefix, balance, status = 'ACTIVE') {
-    const accountNumber = `${prefix}_${Date.now().toString(36).slice(-4)}${Math.floor(10 + Math.random() * 89)}`;
-    return apiRequest('/api/accounts', {
-      method: 'POST',
-      body: JSON.stringify({ accountNumber, balance, status, customer: { id: custId } }),
-    });
-  }
-
-  async function runTest1() {
-    setTestStatus(1, 'RUNNING', 'Running concurrent withdrawals...');
-    try {
-      const custId = await ensureCustomer();
-      const acc = await createTestAccount(custId, 'WD10K', 10000);
-      const [r1, r2] = await Promise.allSettled([
-        apiRequest(`/api/accounts/${acc.accountNumber}/withdraw`, { method: 'POST', body: JSON.stringify({ amount: 7000 }) }),
-        apiRequest(`/api/accounts/${acc.accountNumber}/withdraw`, { method: 'POST', body: JSON.stringify({ amount: 5000 }) }),
-      ]);
-      const all = await apiRequest('/api/accounts');
-      const finalBal = Number(all.find((a) => a.accountNumber === acc.accountNumber)?.balance ?? -1);
-      const okCount = [r1, r2].filter((r) => r.status === 'fulfilled').length;
-      const passed = okCount === 1 && finalBal >= 0;
-      setTestStatus(1, passed ? 'PASS' : 'FAIL', `Account ${acc.accountNumber} | Success: ${okCount}/2 | Final Balance: ${formatMoney(finalBal)}`);
-      await onRefresh();
-    } catch (err) {
-      setTestStatus(1, 'FAIL', err.message);
-    }
-  }
-
-  async function runTest2() {
-    setTestStatus(2, 'RUNNING', 'Testing A->B and B->A simultaneously...');
-    try {
-      const custId = await ensureCustomer();
-      const accA = await createTestAccount(custId, 'DLA', 5000);
-      const accB = await createTestAccount(custId, 'DLB', 5000);
-      const tag = Date.now().toString(36);
-      const [r1, r2] = await Promise.allSettled([
-        apiRequest('/api/transactions/transfer', {
-          method: 'POST',
-          body: JSON.stringify({ transactionId: `DL1_${tag}`, fromAccountNumber: accA.accountNumber, toAccountNumber: accB.accountNumber, amount: 1000 }),
-        }),
-        apiRequest('/api/transactions/transfer', {
-          method: 'POST',
-          body: JSON.stringify({ transactionId: `DL2_${tag}`, fromAccountNumber: accB.accountNumber, toAccountNumber: accA.accountNumber, amount: 500 }),
-        }),
-      ]);
-      const all = await apiRequest('/api/accounts');
-      const balA = Number(all.find((a) => a.accountNumber === accA.accountNumber)?.balance ?? 0);
-      const balB = Number(all.find((a) => a.accountNumber === accB.accountNumber)?.balance ?? 0);
-      const passed = r1.status === 'fulfilled' && r2.status === 'fulfilled' && balA === 4500 && balB === 5500;
-      setTestStatus(2, passed ? 'PASS' : 'FAIL', `${accA.accountNumber}: ${formatMoney(balA)}, ${accB.accountNumber}: ${formatMoney(balB)}`);
-      await onRefresh();
-    } catch (err) {
-      setTestStatus(2, 'FAIL', err.message);
-    }
-  }
-
-  async function runTest3() {
-    setTestStatus(3, 'RUNNING', 'Sending 5 duplicate requests...');
-    try {
-      const custId = await ensureCustomer();
-      const accA = await createTestAccount(custId, 'IDA', 5000);
-      const accB = await createTestAccount(custId, 'IDB', 1000);
-      const txId = `IDEM_${Date.now().toString(36)}`;
-      await Promise.allSettled(
-        Array.from({ length: 5 }, () =>
-          apiRequest('/api/transactions/transfer', {
-            method: 'POST',
-            body: JSON.stringify({ transactionId: txId, fromAccountNumber: accA.accountNumber, toAccountNumber: accB.accountNumber, amount: 500 }),
-          })
-        )
-      );
-      const all = await apiRequest('/api/accounts');
-      const balA = Number(all.find((a) => a.accountNumber === accA.accountNumber)?.balance ?? 0);
-      const balB = Number(all.find((a) => a.accountNumber === accB.accountNumber)?.balance ?? 0);
-      const passed = balA === 4500 && balB === 1500;
-      setTestStatus(3, passed ? 'PASS' : 'FAIL', `TxID ${txId} | ${accA.accountNumber}: ${formatMoney(balA)}, ${accB.accountNumber}: ${formatMoney(balB)}`);
-      await onRefresh();
-    } catch (err) {
-      setTestStatus(3, 'FAIL', err.message);
-    }
-  }
-
-  async function runTest4() {
-    setTestStatus(4, 'RUNNING', 'Testing insufficient balance rollback...');
-    try {
-      const custId = await ensureCustomer();
-      const acc = await createTestAccount(custId, 'INS', 500);
-      let failedStatus = 0;
-      let errMsg = '';
-      try {
-        await apiRequest(`/api/accounts/${acc.accountNumber}/withdraw`, {
-          method: 'POST',
-          body: JSON.stringify({ amount: 2000 }),
-        });
-      } catch (err) {
-        failedStatus = err.status;
-        errMsg = err.message;
-      }
-      const all = await apiRequest('/api/accounts');
-      const bal = Number(all.find((a) => a.accountNumber === acc.accountNumber)?.balance ?? -1);
-      const passed = failedStatus === 400 && bal === 500;
-      setTestStatus(4, passed ? 'PASS' : 'FAIL', `HTTP ${failedStatus}: "${errMsg}" | Balance kept intact: ${formatMoney(bal)}`);
-      await onRefresh();
-    } catch (err) {
-      setTestStatus(4, 'FAIL', err.message);
-    }
-  }
-
-  async function runTest5() {
-    setTestStatus(5, 'RUNNING', 'Testing custom exception mappings...');
-    try {
-      let notFoundStatus = 0;
-      let inactiveStatus = 0;
-      try {
-        await apiRequest('/api/accounts/INVALID_ACC_999/deposit', { method: 'POST', body: JSON.stringify({ amount: 100 }) });
-      } catch (err) {
-        notFoundStatus = err.status;
-      }
-      const custId = await ensureCustomer();
-      const acc = await createTestAccount(custId, 'VAL', 1000, 'INACTIVE');
-      try {
-        await apiRequest(`/api/accounts/${acc.accountNumber}/deposit`, { method: 'POST', body: JSON.stringify({ amount: 100 }) });
-      } catch (err) {
-        inactiveStatus = err.status;
-      }
-      const passed = notFoundStatus === 404 && inactiveStatus === 400;
-      setTestStatus(5, passed ? 'PASS' : 'FAIL', `Missing Account -> HTTP ${notFoundStatus}, Inactive Account -> HTTP ${inactiveStatus}`);
-      await onRefresh();
-    } catch (err) {
-      setTestStatus(5, 'FAIL', err.message);
-    }
-  }
-
-  async function runAllTests() {
-    setRunningAll(true);
-    await runTest1();
-    await runTest2();
-    await runTest3();
-    await runTest4();
-    await runTest5();
-    await loadAll5Reports();
-    setRunningAll(false);
-  }
-
-  const testCases = [
-    { id: 1, title: '1. Concurrent Withdrawals (₹10,000 → ₹7,000 & ₹5,000)', fn: runTest1 },
-    { id: 2, title: '2. Deadlock Prevention (Simultaneous A → B & B → A)', fn: runTest2 },
-    { id: 3, title: '3. Idempotency Burst (5x Same Transaction ID)', fn: runTest3 },
-    { id: 4, title: '4. Insufficient Balance Rollback & Audit', fn: runTest4 },
-    { id: 5, title: '5. Custom Exceptions (404 AccountNotFound & 400 Inactive)', fn: runTest5 },
-  ];
-
   const totalLiquidity = accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
 
   return (
@@ -266,9 +93,6 @@ export default function AdminPortal({
       <div className="tabs">
         <button type="button" className={`tab ${adminTab === 'reports' ? 'active' : ''}`} onClick={() => setAdminTab('reports')}>
           5 Volume &amp; SQL Reports
-        </button>
-        <button type="button" className={`tab ${adminTab === 'tests' ? 'active' : ''}`} onClick={() => setAdminTab('tests')}>
-          5 Live Test Cases
         </button>
         <button type="button" className={`tab ${adminTab === 'manage' ? 'active' : ''}`} onClick={() => setAdminTab('manage')}>
           Manage Customers &amp; Accounts
@@ -495,106 +319,7 @@ export default function AdminPortal({
         </div>
       )}
 
-      {/* ADMIN TAB 2: 5 MANDATORY TEST CASES + SEQUENCE DIAGRAMS */}
-      {adminTab === 'tests' && (
-        <div className="page-stack">
-          <div className="card">
-            <div className="card-top">
-              <div>
-                <h3>5 Mandatory Live Test Cases</h3>
-                <p className="muted">Click any test row or "View Diagram" to inspect its step-by-step concurrency &amp; database flow</p>
-              </div>
-              <button type="button" className="btn primary" disabled={runningAll} onClick={runAllTests}>
-                {runningAll ? 'Running...' : 'Run All 5 Tests'}
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Test Case</th><th>Status</th><th>Result Details</th><th>Actions</th></tr>
-                </thead>
-                <tbody>
-                  {testCases.map((tc) => {
-                    const res = testResults[tc.id];
-                    const tagClass = res?.status === 'PASS' ? 'ok' : res?.status === 'FAIL' ? 'err' : 'warn';
-                    const isSelected = selectedDiagramId === tc.id;
-                    return (
-                      <tr key={tc.id} className={isSelected ? 'selected-row' : ''}>
-                        <td><strong>{tc.title}</strong></td>
-                        <td>{res ? <span className={`tag ${tagClass}`}>{res.status}</span> : <span className="muted">Not run</span>}</td>
-                        <td className="mono">{res?.detail || '-'}</td>
-                        <td>
-                          <div className="row">
-                            <button
-                              type="button"
-                              className="btn small primary"
-                              onClick={() => {
-                                setSelectedDiagramId(tc.id);
-                                tc.fn();
-                              }}
-                            >
-                              Run
-                            </button>
-                            <button
-                              type="button"
-                              className="btn small"
-                              onClick={() => setSelectedDiagramId(tc.id)}
-                            >
-                              {isSelected ? 'Viewing Diagram' : 'View Diagram'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {TEST_DIAGRAMS[selectedDiagramId] && (
-            <div className="card report-card">
-              <div className="card-top">
-                <div>
-                  <h3>Architecture &amp; Sequence Diagram — {testCases.find((t) => t.id === selectedDiagramId)?.title}</h3>
-                  <p className="muted">{TEST_DIAGRAMS[selectedDiagramId].summary}</p>
-                </div>
-                <div className="tabs">
-                  {testCases.map((tc) => (
-                    <button
-                      key={tc.id}
-                      type="button"
-                      className={`tab ${selectedDiagramId === tc.id ? 'active' : ''}`}
-                      onClick={() => setSelectedDiagramId(tc.id)}
-                    >
-                      Test #{tc.id}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="diagram-legend">
-                <span><i className="legend-dot ok" /> Committed / Acquired</span>
-                <span><i className="legend-dot wait" /> Waiting on Row Lock</span>
-                <span><i className="legend-dot err" /> Rejected / Rolled Back</span>
-                <span><i className="legend-dot info" /> System Invariant</span>
-              </div>
-
-              <SequenceDiagram
-                title={testCases.find((t) => t.id === selectedDiagramId)?.title}
-                actors={TEST_DIAGRAMS[selectedDiagramId].actors}
-                steps={TEST_DIAGRAMS[selectedDiagramId].steps}
-              />
-
-              <div className="expected-banner">
-                <strong>Expected Guarantee:</strong> {TEST_DIAGRAMS[selectedDiagramId].expected}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ADMIN TAB 3: MANAGE CUSTOMERS & ACCOUNTS */}
+      {/* ADMIN TAB 2: MANAGE CUSTOMERS & ACCOUNTS */}
       {adminTab === 'manage' && (
         <AccountsPage
           customers={customers}
@@ -604,7 +329,7 @@ export default function AdminPortal({
         />
       )}
 
-      {/* ADMIN TAB 4: ALL TRANSACTIONS & AUDIT */}
+      {/* ADMIN TAB 3: ALL TRANSACTIONS & AUDIT */}
       {adminTab === 'audit' && (
         <div className="page-stack">
           <div className="card">

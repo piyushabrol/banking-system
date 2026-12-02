@@ -44,9 +44,16 @@ public class TransactionService {
                 this.transactionAuditService = transactionAuditService;
         }
 
-        // Get all transactions
+        // Get recent transactions (capped so large benchmark datasets never overload HTTP responses)
         public List<Transaction> getAllTransactions() {
-                return transactionRepository.findAll();
+                return transactionRepository.findAll(
+                                org.springframework.data.domain.PageRequest.of(
+                                                0,
+                                                250,
+                                                org.springframework.data.domain.Sort.by(
+                                                                org.springframework.data.domain.Sort.Direction.DESC,
+                                                                "id")))
+                                .getContent();
         }
 
         // Get transactions of a particular account

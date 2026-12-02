@@ -98,8 +98,8 @@ BEGIN
         ROLLBACK;
         INSERT INTO transaction_audit (transaction_id, action, status, reason, timestamp)
         VALUES (p_transaction_id, 'TRANSFER', 'FAILED', 'SQL transaction rolled back due to database error', NOW(6));
-        INSERT INTO failed_transaction (transaction_id, action, error_category, reason, created_at)
-        VALUES (p_transaction_id, 'TRANSFER', 'SQL_EXCEPTION', 'SQL transaction rolled back due to database error', NOW(6));
+        INSERT INTO failed_transaction (transaction_id, action, source_account_number, destination_account_number, error_category, reason, created_at)
+        VALUES (p_transaction_id, 'TRANSFER', p_from_account, p_to_account, 'SQL_EXCEPTION', 'SQL transaction rolled back due to database error', NOW(6));
         RESIGNAL;
     END;
 
@@ -139,20 +139,20 @@ BEGIN
             ROLLBACK;
             INSERT INTO transaction_audit (transaction_id, action, status, reason, timestamp)
             VALUES (p_transaction_id, 'TRANSFER', 'FAILED', 'Account not found', NOW(6));
-            INSERT INTO failed_transaction (transaction_id, action, error_category, reason, created_at)
-            VALUES (p_transaction_id, 'TRANSFER', 'ACCOUNT_NOT_FOUND', 'Account not found', NOW(6));
+            INSERT INTO failed_transaction (transaction_id, action, source_account_number, destination_account_number, error_category, reason, created_at)
+            VALUES (p_transaction_id, 'TRANSFER', p_from_account, p_to_account, 'ACCOUNT_NOT_FOUND', 'Account not found', NOW(6));
         ELSEIF v_from_status <> 'ACTIVE' OR v_to_status <> 'ACTIVE' THEN
             ROLLBACK;
             INSERT INTO transaction_audit (transaction_id, action, status, reason, timestamp)
             VALUES (p_transaction_id, 'TRANSFER', 'FAILED', 'Both accounts must be ACTIVE', NOW(6));
-            INSERT INTO failed_transaction (transaction_id, action, error_category, reason, created_at)
-            VALUES (p_transaction_id, 'TRANSFER', 'ACCOUNT_INACTIVE', 'Both accounts must be ACTIVE', NOW(6));
+            INSERT INTO failed_transaction (transaction_id, action, source_account_number, destination_account_number, error_category, reason, created_at)
+            VALUES (p_transaction_id, 'TRANSFER', p_from_account, p_to_account, 'ACCOUNT_INACTIVE', 'Both accounts must be ACTIVE', NOW(6));
         ELSEIF v_from_balance < p_amount THEN
             ROLLBACK;
             INSERT INTO transaction_audit (transaction_id, action, status, reason, timestamp)
             VALUES (p_transaction_id, 'TRANSFER', 'FAILED', 'Insufficient balance', NOW(6));
-            INSERT INTO failed_transaction (transaction_id, action, error_category, reason, created_at)
-            VALUES (p_transaction_id, 'TRANSFER', 'INSUFFICIENT_BALANCE', 'Insufficient balance', NOW(6));
+            INSERT INTO failed_transaction (transaction_id, action, source_account_number, destination_account_number, error_category, reason, created_at)
+            VALUES (p_transaction_id, 'TRANSFER', p_from_account, p_to_account, 'INSUFFICIENT_BALANCE', 'Insufficient balance', NOW(6));
         ELSE
             UPDATE account SET balance = balance - p_amount WHERE id = v_from_id;
             UPDATE account SET balance = balance + p_amount WHERE id = v_to_id;
