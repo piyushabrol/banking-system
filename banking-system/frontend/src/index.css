@@ -9,10 +9,21 @@ body {
   color: #0f172a;
 }
 
+.app-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .container {
   max-width: 1200px;
+  width: 100%;
   margin: 0 auto;
   padding: 20px;
+}
+
+.main-content {
+  flex: 1;
 }
 
 .header-card {
@@ -370,4 +381,55 @@ th {
 .tag.err {
   background: #fee2e2;
   color: #991b1b;
+}
+
+.report-card {
+  border-left: 4px solid #2563eb;
+}
+
+.inline-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.app-footer {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-top: 1px solid #1e293b;
+  margin-top: 28px;
+}
+
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.footer-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.88rem;
+}
+
+.footer-left .muted {
+  color: #94a3b8;
+  font-size: 0.78rem;
+}
+
+.powered-badge {
+  display: inline-block;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 6px 14px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
 }

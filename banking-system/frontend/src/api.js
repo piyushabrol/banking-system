@@ -1,8 +1,30 @@
+const SESSION_KEY = 'banking_ui_session';
+
+export function getSession() {
+  try {
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeSession(session) {
+  if (session) {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } else {
+    sessionStorage.removeItem(SESSION_KEY);
+  }
+}
+
 export async function apiRequest(url, options = {}) {
-  const response = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+  const session = getSession();
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (session?.token) {
+    headers.Authorization = `Bearer ${session.token}`;
+  }
+
+  const response = await fetch(url, { ...options, headers });
 
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
@@ -17,6 +39,11 @@ export async function apiRequest(url, options = {}) {
   }
 
   if (!response.ok) {
+    // Token missing/expired -> force re-login (but not for the login calls themselves)
+    if (response.status === 401 && !url.startsWith('/api/auth/') && session) {
+      storeSession(null);
+      window.dispatchEvent(new Event('auth-expired'));
+    }
     const message = typeof data === 'string' && data.trim()
       ? data
       : (data && data.message) || `Request failed (${response.status})`;

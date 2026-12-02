@@ -2,6 +2,7 @@
 package com.banking.banking_system.controller;
 
 import com.banking.banking_system.entity.Transaction;
+import com.banking.banking_system.security.CurrentUser;
 import com.banking.banking_system.service.TransactionService;
 import com.banking.banking_system.dto.TransferRequest;
 
@@ -16,11 +17,14 @@ import java.util.Optional;
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final CurrentUser currentUser;
 
-    public TransactionController(TransactionService transactionService) {
+    public TransactionController(TransactionService transactionService, CurrentUser currentUser) {
         this.transactionService = transactionService;
+        this.currentUser = currentUser;
     }
 
+    /** Admin only (enforced by JwtAuthInterceptor). */
     @GetMapping
     public List<Transaction> getAllTransactions() {
         return transactionService.getAllTransactions();
@@ -28,6 +32,9 @@ public class TransactionController {
 
     @PostMapping("/transfer")
     public Transaction transferMoney(@RequestBody TransferRequest request) {
+
+        // Customers may only debit accounts they own; admin may transfer from any account
+        currentUser.requireAccountAccess(request.getFromAccountNumber());
 
         try {
             return transactionService.transferMoney(request);
@@ -51,6 +58,7 @@ public class TransactionController {
     public List<Transaction> getTransactionsByAccountNumber(
             @PathVariable String accountNumber) {
 
+        currentUser.requireAccountAccess(accountNumber);
         return transactionService.getTransactionsByAccountNumber(accountNumber);
     }
 }

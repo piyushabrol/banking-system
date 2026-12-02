@@ -45,6 +45,10 @@ public class AccountService {
         return accountRepository.findAll();
     }
 
+    public List<Account> getAccountsByCustomerId(Long customerId) {
+        return accountRepository.findByCustomerId(customerId);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Account updateAccountStatus(String accountNumber, String status) {
         if (status == null || (!"ACTIVE".equalsIgnoreCase(status) && !"INACTIVE".equalsIgnoreCase(status))) {

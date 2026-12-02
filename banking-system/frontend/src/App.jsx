@@ -1,23 +1,15 @@
 import { useEffect, useState } from 'react';
-import { apiRequest } from './api';
+import { apiRequest, getSession, storeSession } from './api';
 import LoginPage from './pages/LoginPage';
 import CustomerPortal from './pages/CustomerPortal';
 import AdminPortal from './pages/AdminPortal';
 
-const SESSION_KEY = 'banking_ui_session';
-
 export default function App() {
-  const [session, setSession] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem(SESSION_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState(() => getSession());
 
   const [customers, setCustomers] = useState([]);
   const [accounts, setAccounts] = useState([]);
+  const [recipients, setRecipients] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [audits, setAudits] = useState([]);
   const [failedTransactions, setFailedTransactions] = useState([]);
@@ -31,111 +23,144 @@ export default function App() {
   }
 
   function saveSession(next) {
+    storeSession(next);
     setSession(next);
-    if (next) {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
-    } else {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
+  }
+
+  function logout() {
+    saveSession(null);
+    setCustomers([]);
+    setAccounts([]);
+    setRecipients([]);
+    setTransactions([]);
+    setAudits([]);
+    setFailedTransactions([]);
   }
 
   async function loadAllData() {
+    const current = getSession();
+    if (!current) return;
+
     try {
-      const [cust, acc, tx, aud, failed] = await Promise.all([
-        apiRequest('/api/customers'),
-        apiRequest('/api/accounts'),
-        apiRequest('/api/transactions'),
-        apiRequest('/api/audit'),
-        apiRequest('/api/failed-transactions'),
-      ]);
-      setCustomers(cust || []);
-      setAccounts(acc || []);
-      setTransactions((tx || []).slice().sort((a, b) => (b.id || 0) - (a.id || 0)));
-      setAudits(aud || []);
-      setFailedTransactions(failed || []);
+      if (current.role === 'ADMIN') {
+        const [cust, acc, tx, aud, failed] = await Promise.all([
+          apiRequest('/api/customers'),
+          apiRequest('/api/accounts'),
+          apiRequest('/api/transactions'),
+          apiRequest('/api/audit'),
+          apiRequest('/api/failed-transactions'),
+        ]);
+        setCustomers(cust || []);
+        setAccounts(acc || []);
+        setTransactions((tx || []).slice().sort((a, b) => (b.id || 0) - (a.id || 0)));
+        setAudits(aud || []);
+        setFailedTransactions(failed || []);
+      } else {
+        const [mine, recips] = await Promise.all([
+          apiRequest('/api/accounts/my'),
+          apiRequest('/api/accounts/recipients'),
+        ]);
+        setAccounts(mine || []);
+        setRecipients(recips || []);
+      }
     } catch (err) {
-      notify('Could not connect to backend API: ' + err.message, 'error');
+      if (err.status !== 401) {
+        notify('Could not load data: ' + err.message, 'error');
+      }
     }
   }
 
+  // Token expired / rejected by the API -> back to the login screen
   useEffect(() => {
-    loadAllData();
+    function handleExpired() {
+      setSession(null);
+      notify('Session expired. Please login again.', 'error');
+    }
+    window.addEventListener('auth-expired', handleExpired);
+    return () => window.removeEventListener('auth-expired', handleExpired);
   }, []);
 
-  const activeCustomer =
-    session?.role === 'CUSTOMER'
-      ? customers.find((c) => c.id === session.customer?.id) || session.customer
-      : null;
+  // Load data whenever a (new) session becomes active
+  useEffect(() => {
+    if (session?.token) {
+      loadAllData();
+    }
+  }, [session?.token]);
 
   return (
-    <div className="container">
-      <header className="header card header-card">
-        <div className="brand-row">
-          <div className="logo-badge">CB</div>
-          <div>
-            <h1>CoreBank Transaction System</h1>
-            <p className="muted">
-              {session?.role === 'ADMIN' && 'Admin Dashboard — Reports, Tests & Bank Oversight'}
-              {session?.role === 'CUSTOMER' && `${activeCustomer?.name} (${activeCustomer?.email})`}
-              {!session && 'Sign in as Customer or open the Admin Portal'}
-            </p>
+    <div className="app-wrapper">
+      <div className="container main-content">
+        <header className="header card header-card">
+          <div className="brand-row">
+            <div className="logo-badge">CB</div>
+            <div>
+              <h1>CoreBank Transaction System</h1>
+              <p className="muted">
+                {session?.role === 'ADMIN' && 'Admin Dashboard — Reports, Tests & Bank Oversight'}
+                {session?.role === 'CUSTOMER' && `${session.customer?.name} (${session.customer?.email})`}
+                {!session && 'Sign in with your email and password'}
+              </p>
+            </div>
+          </div>
+
+          <div className="row">
+            {session && (
+              <span className={`tag ${session.role === 'ADMIN' ? 'warn' : 'ok'}`}>
+                {session.role}
+              </span>
+            )}
+            {session && (
+              <button type="button" className="btn danger-outline" onClick={logout}>
+                Logout
+              </button>
+            )}
+          </div>
+        </header>
+
+        {banner && (
+          <div className={`banner ${banner.type}`}>
+            {banner.text}
+          </div>
+        )}
+
+        {!session && <LoginPage onLogin={saveSession} notify={notify} />}
+
+        {session?.role === 'CUSTOMER' && session.customer && (
+          <CustomerPortal
+            customer={session.customer}
+            accounts={accounts}
+            recipients={recipients}
+            onRefresh={loadAllData}
+            notify={notify}
+          />
+        )}
+
+        {session?.role === 'ADMIN' && (
+          <AdminPortal
+            customers={customers}
+            accounts={accounts}
+            transactions={transactions}
+            audits={audits}
+            failedTransactions={failedTransactions}
+            onRefresh={loadAllData}
+            notify={notify}
+          />
+        )}
+      </div>
+
+      <footer className="app-footer">
+        <div className="container footer-inner">
+          <div className="footer-left">
+            <strong>CoreBank Transaction Processing System</strong>
+            <span className="muted">
+              Java 17 • Spring Boot • MySQL 8 • JWT Auth • Pessimistic Locking • Idempotency • Audit Trail
+            </span>
+          </div>
+          <div className="footer-right">
+            <span className="powered-badge">Powered by Newgen</span>
           </div>
         </div>
-
-        <div className="row">
-          {session && (
-            <span className={`tag ${session.role === 'ADMIN' ? 'warn' : 'ok'}`}>
-              {session.role}
-            </span>
-          )}
-          {session && (
-            <button
-              type="button"
-              className="btn danger-outline"
-              onClick={() => saveSession(null)}
-            >
-              Logout / Switch Role
-            </button>
-          )}
-        </div>
-      </header>
-
-      {banner && (
-        <div className={`banner ${banner.type}`}>
-          {banner.text}
-        </div>
-      )}
-
-      {!session && (
-        <LoginPage
-          customers={customers}
-          onLoginCustomer={(customer) => saveSession({ role: 'CUSTOMER', customer })}
-          onLoginAdmin={() => saveSession({ role: 'ADMIN' })}
-          onRefresh={loadAllData}
-          notify={notify}
-        />
-      )}
-
-      {session?.role === 'CUSTOMER' && activeCustomer && (
-        <CustomerPortal
-          customer={activeCustomer}
-          accounts={accounts}
-          onRefresh={loadAllData}
-          notify={notify}
-        />
-      )}
-
-      {session?.role === 'ADMIN' && (
-        <AdminPortal
-          customers={customers}
-          accounts={accounts}
-          transactions={transactions}
-          audits={audits}
-          failedTransactions={failedTransactions}
-          onRefresh={loadAllData}
-          notify={notify}
-        />
-      )}
+      </footer>
     </div>
   );
 }

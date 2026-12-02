@@ -278,98 +278,175 @@ export default function AdminPortal({
       {/* ADMIN TAB 1: ALL 5 VOLUME & SQL REPORTS */}
       {adminTab === 'reports' && (
         <div className="page-stack">
-          <div className="card">
-            <h3>5 Mandatory Volume &amp; SQL Reports</h3>
-
-            <div className="grid-2">
+          <div className="card report-card">
+            <div className="card-top">
               <div>
-                <h4>1. Top 10 Accounts by Transaction Volume</h4>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>Account</th><th>Customer</th><th>Txns</th><th>Total Volume</th></tr></thead>
-                    <tbody>
-                      {topAccounts.length === 0 ? <tr><td colSpan="4" className="muted">No data yet</td></tr> : topAccounts.map((r, i) => (
-                        <tr key={i}>
-                          <td className="mono">{r.accountNumber}</td>
-                          <td>{r.customerName}</td>
-                          <td>{r.transactionCount}</td>
-                          <td><strong>{formatMoney(r.totalVolume)}</strong></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <h3>1. Top 10 Accounts by Transaction Volume</h3>
+                <p className="muted">Highest total monetary volume across deposits, withdrawals &amp; transfers</p>
               </div>
-
-              <div>
-                <h4>2. Failed Transactions Grouped by Reason</h4>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>Category</th><th>Reason</th><th>Count</th><th>Share</th></tr></thead>
-                    <tbody>
-                      {failedByReason.length === 0 ? <tr><td colSpan="4" className="muted">No failures</td></tr> : failedByReason.map((r, i) => (
-                        <tr key={i}>
-                          <td><span className="tag err">{r.errorCategory}</span></td>
-                          <td>{r.reason}</td>
-                          <td>{r.failureCount}</td>
-                          <td>{r.percentageOfFailures}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div>
-                <h4>3. Daily Transaction Amount by Type</h4>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>Date</th><th>Type</th><th>Count</th><th>Total Amount</th></tr></thead>
-                    <tbody>
-                      {dailyVolume.length === 0 ? <tr><td colSpan="4" className="muted">No data yet</td></tr> : dailyVolume.map((r, i) => (
-                        <tr key={i}>
-                          <td className="mono">{r.transactionDate}</td>
-                          <td>{r.transactionType}</td>
-                          <td>{r.transactionCount}</td>
-                          <td><strong>{formatMoney(r.totalAmount)}</strong></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div>
-                <div className="card-top">
-                  <h4>4. Accounts with &gt; N Transactions</h4>
-                  <div className="row">
-                    <input type="number" min="0" style={{ width: '70px' }} value={minN} onChange={(e) => setMinN(Number(e.target.value))} />
-                    <button type="button" className="btn small" onClick={() => loadAll5Reports(minN)}>Filter</button>
-                  </div>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead><tr><th>Account</th><th>Customer</th><th>Txns</th><th>Debited</th><th>Credited</th></tr></thead>
-                    <tbody>
-                      {activeAccounts.length === 0 ? <tr><td colSpan="5" className="muted">No accounts &gt; {minN}</td></tr> : activeAccounts.map((r, i) => (
-                        <tr key={i}>
-                          <td className="mono">{r.accountNumber}</td>
-                          <td>{r.customerName}</td>
-                          <td><strong>{r.totalTransactions}</strong></td>
-                          <td>{formatMoney(r.totalDebited)}</td>
-                          <td>{formatMoney(r.totalCredited)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <span className="tag ok">SQL Report #1</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Account Number</th>
+                    <th>Customer Name</th>
+                    <th>Transactions</th>
+                    <th>Total Volume</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topAccounts.length === 0 ? (
+                    <tr><td colSpan="5" className="muted">No transaction volume data yet.</td></tr>
+                  ) : (
+                    topAccounts.map((r, i) => (
+                      <tr key={i}>
+                        <td>{i + 1}</td>
+                        <td className="mono"><strong>{r.accountNumber}</strong></td>
+                        <td>{r.customerName}</td>
+                        <td>{r.transactionCount}</td>
+                        <td><strong>{formatMoney(r.totalVolume)}</strong></td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
 
-          <div className="card">
+          <div className="card report-card">
             <div className="card-top">
-              <h4>5. Complete Transaction History for a Customer</h4>
+              <div>
+                <h3>2. Failed Transactions Grouped by Reason</h3>
+                <p className="muted">Operational failures categorized by error type and share percentage</p>
+              </div>
+              <span className="tag err">SQL Report #2</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Error Category</th>
+                    <th>Failure Reason</th>
+                    <th>Failure Count</th>
+                    <th>Share (%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {failedByReason.length === 0 ? (
+                    <tr><td colSpan="4" className="muted">No failed transactions recorded.</td></tr>
+                  ) : (
+                    failedByReason.map((r, i) => (
+                      <tr key={i}>
+                        <td><span className="tag err">{r.errorCategory}</span></td>
+                        <td>{r.reason}</td>
+                        <td><strong>{r.failureCount}</strong></td>
+                        <td>{r.percentageOfFailures}%</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card report-card">
+            <div className="card-top">
+              <div>
+                <h3>3. Daily Transaction Amount by Type</h3>
+                <p className="muted">Day-wise breakdown of successful transaction count and total amount</p>
+              </div>
+              <span className="tag ok">SQL Report #3</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Transaction Type</th>
+                    <th>Count</th>
+                    <th>Total Amount</th>
+                    <th>Average Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dailyVolume.length === 0 ? (
+                    <tr><td colSpan="5" className="muted">No daily volume data yet.</td></tr>
+                  ) : (
+                    dailyVolume.map((r, i) => (
+                      <tr key={i}>
+                        <td className="mono">{r.transactionDate}</td>
+                        <td><span className="tag warn">{r.transactionType}</span></td>
+                        <td>{r.transactionCount}</td>
+                        <td><strong>{formatMoney(r.totalAmount)}</strong></td>
+                        <td className="mono">{formatMoney(r.averageAmount)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card report-card">
+            <div className="card-top">
+              <div>
+                <h3>4. Accounts with &gt; N Transactions</h3>
+                <p className="muted">High-activity accounts exceeding the selected transaction threshold</p>
+              </div>
+              <div className="row">
+                <label className="inline-label" htmlFor="admin-min-n">Min Txns (N):</label>
+                <input
+                  id="admin-min-n"
+                  type="number"
+                  min="0"
+                  style={{ width: '76px' }}
+                  value={minN}
+                  onChange={(e) => setMinN(Number(e.target.value))}
+                />
+                <button type="button" className="btn small primary" onClick={() => loadAll5Reports(minN)}>
+                  Apply
+                </button>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Account Number</th>
+                    <th>Customer</th>
+                    <th>Total Txns</th>
+                    <th>Total Debited</th>
+                    <th>Total Credited</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeAccounts.length === 0 ? (
+                    <tr><td colSpan="5" className="muted">No accounts found with &gt; {minN} transactions.</td></tr>
+                  ) : (
+                    activeAccounts.map((r, i) => (
+                      <tr key={i}>
+                        <td className="mono"><strong>{r.accountNumber}</strong></td>
+                        <td>{r.customerName}</td>
+                        <td><strong>{r.totalTransactions}</strong></td>
+                        <td>{formatMoney(r.totalDebited)}</td>
+                        <td>{formatMoney(r.totalCredited)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card report-card">
+            <div className="card-top">
+              <div>
+                <h3>5. Complete Transaction History for a Customer</h3>
+                <p className="muted">End-to-end joined customer ledger with direction and audit reason</p>
+              </div>
               <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)}>
                 {customers.length === 0 && <option value="">No customers</option>}
                 {customers.map((c) => (
@@ -379,7 +456,18 @@ export default function AdminPortal({
             </div>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Account</th><th>Tx ID</th><th>Type</th><th>Direction</th><th>From → To</th><th>Amount</th><th>Audit Reason</th><th>Time</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Tx ID</th>
+                    <th>Type</th>
+                    <th>Direction</th>
+                    <th>From → To</th>
+                    <th>Amount</th>
+                    <th>Audit Reason</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {customerHistory.length === 0 ? (
                     <tr><td colSpan="8" className="muted">No transactions for selected customer.</td></tr>

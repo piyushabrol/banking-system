@@ -115,6 +115,36 @@ public class GlobalExceptionHandler {
                 .body("Operation violates a database uniqueness or integrity constraint (duplicate email, account number, or transaction ID).");
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<String> handleUnauthorized(UnauthorizedException exception) {
+
+        StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
+                .result("REJECTED")
+                .errorCategory("UNAUTHORIZED")
+                .exception(exception)
+                .warn("Handled authentication failure: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(exception.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<String> handleForbidden(ForbiddenException exception) {
+
+        StructuredLogger.event(log)
+                .operation("EXCEPTION_HANDLING")
+                .result("REJECTED")
+                .errorCategory("ACCESS_DENIED")
+                .exception(exception)
+                .warn("Handled access denied: " + exception.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(exception.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<String> handleGeneralException(Exception exception) {
 

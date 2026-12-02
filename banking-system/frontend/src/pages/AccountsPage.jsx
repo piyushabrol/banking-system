@@ -4,6 +4,7 @@ import { apiRequest, formatMoney } from '../api';
 export default function AccountsPage({ customers, accounts, onRefresh, notify }) {
   const [custName, setCustName] = useState('');
   const [custEmail, setCustEmail] = useState('');
+  const [custPassword, setCustPassword] = useState('');
 
   const [customerId, setCustomerId] = useState('');
   const [accountNumber, setAccountNumber] = useState('ACC1001');
@@ -13,15 +14,35 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
   async function handleCreateCustomer(e) {
     e.preventDefault();
     try {
-      const created = await apiRequest('/api/customers', {
+      // Public registration endpoint hashes the password (BCrypt); returned token is ignored here
+      const created = await apiRequest('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name: custName.trim(), email: custEmail.trim() }),
+        body: JSON.stringify({
+          name: custName.trim(),
+          email: custEmail.trim(),
+          password: custPassword,
+        }),
       });
       setCustName('');
       setCustEmail('');
-      setCustomerId(String(created.id));
-      notify(`Customer created: ${created.name} (ID ${created.id})`, 'success');
+      setCustPassword('');
+      setCustomerId(String(created.customer.id));
+      notify(`Customer created: ${created.customer.name} (ID ${created.customer.id})`, 'success');
       await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleSetPassword(customer) {
+    const newPassword = window.prompt(`Set a new password for ${customer.name} (min 6 characters):`);
+    if (newPassword === null) return;
+    try {
+      await apiRequest(`/api/auth/admin/customers/${customer.id}/password`, {
+        method: 'POST',
+        body: JSON.stringify({ password: newPassword }),
+      });
+      notify(`Password updated for ${customer.email}`, 'success');
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -93,6 +114,18 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
                 required
               />
             </label>
+            <label>
+              Password (min 6 characters)
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={6}
+                placeholder="Login password for the customer"
+                value={custPassword}
+                onChange={(e) => setCustPassword(e.target.value)}
+                required
+              />
+            </label>
             <button type="submit" className="btn primary">Create Customer</button>
           </form>
         </div>
@@ -158,17 +191,23 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
                 <th>ID</th>
                 <th>Name</th>
                 <th>Email</th>
+                <th>Login Password</th>
               </tr>
             </thead>
             <tbody>
               {customers.length === 0 ? (
-                <tr><td colSpan="3" className="muted">No customers found.</td></tr>
+                <tr><td colSpan="4" className="muted">No customers found.</td></tr>
               ) : (
                 customers.map((c) => (
                   <tr key={c.id}>
                     <td>{c.id}</td>
                     <td>{c.name}</td>
                     <td>{c.email}</td>
+                    <td>
+                      <button type="button" className="btn small" onClick={() => handleSetPassword(c)}>
+                        Set / Reset Password
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}

@@ -4,6 +4,7 @@ import com.banking.banking_system.entity.FailedTransaction;
 import com.banking.banking_system.entity.TransactionAudit;
 import com.banking.banking_system.repository.FailedTransactionRepository;
 import com.banking.banking_system.repository.TransactionAuditRepository;
+import com.banking.banking_system.security.CurrentUser;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -19,14 +20,17 @@ public class ReportController {
     private final TransactionAuditRepository transactionAuditRepository;
     private final FailedTransactionRepository failedTransactionRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final CurrentUser currentUser;
 
     public ReportController(
             TransactionAuditRepository transactionAuditRepository,
             FailedTransactionRepository failedTransactionRepository,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            CurrentUser currentUser) {
         this.transactionAuditRepository = transactionAuditRepository;
         this.failedTransactionRepository = failedTransactionRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.currentUser = currentUser;
     }
 
     @GetMapping("/audit")
@@ -150,6 +154,7 @@ public class ReportController {
 
     @GetMapping("/reports/customer-history/{customerId}")
     public List<Map<String, Object>> getCustomerTransactionHistory(@PathVariable Long customerId) {
+        currentUser.requireCustomerAccess(customerId);
         String sql = """
                 SELECT
                     c.id AS customerId,
@@ -189,6 +194,7 @@ public class ReportController {
 
     @GetMapping("/reports/customer-failed/{customerId}")
     public List<Map<String, Object>> getCustomerFailedTransactions(@PathVariable Long customerId) {
+        currentUser.requireCustomerAccess(customerId);
         String sql = """
                 SELECT DISTINCT
                     ft.id AS id,

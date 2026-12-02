@@ -5,7 +5,7 @@ function makeTxId() {
   return 'TXN_' + Date.now().toString(36).toUpperCase();
 }
 
-export default function CustomerPortal({ customer, accounts, onRefresh, notify }) {
+export default function CustomerPortal({ customer, accounts, recipients, onRefresh, notify }) {
   const myAccounts = accounts.filter((a) => a.customer?.id === customer.id);
   const totalBalance = myAccounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
 
@@ -43,11 +43,11 @@ export default function CustomerPortal({ customer, accounts, onRefresh, notify }
   }, [accounts, customer.id]);
 
   useEffect(() => {
-    if (accounts.length > 0 && !toAccount) {
-      const other = accounts.find((a) => a.accountNumber !== fromAccount) || accounts[0];
+    if (recipients.length > 0 && !toAccount) {
+      const other = recipients.find((r) => r.accountNumber !== fromAccount) || recipients[0];
       setToAccount(other.accountNumber);
     }
-  }, [accounts, fromAccount]);
+  }, [recipients, fromAccount]);
 
   async function loadMyHistory() {
     try {
@@ -164,9 +164,9 @@ export default function CustomerPortal({ customer, accounts, onRefresh, notify }
     </option>
   ));
 
-  const allRecipientOptions = accounts.map((a) => (
-    <option key={a.id} value={a.accountNumber}>
-      {a.customer?.name || `Customer #${a.customer?.id ?? '-'}`} - {a.accountNumber}
+  const allRecipientOptions = recipients.map((r) => (
+    <option key={r.accountNumber} value={r.accountNumber}>
+      {r.customerName} - {r.accountNumber}
     </option>
   ));
 
@@ -328,7 +328,7 @@ export default function CustomerPortal({ customer, accounts, onRefresh, notify }
             <label>
               To (Any Bank Account)
               <select value={toAccount} onChange={(e) => setToAccount(e.target.value)} required>
-                {accounts.length === 0 ? <option value="">No recipient accounts</option> : allRecipientOptions}
+                {recipients.length === 0 ? <option value="">No recipient accounts</option> : allRecipientOptions}
               </select>
             </label>
             <label>

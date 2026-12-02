@@ -1,4 +1,5 @@
 package com.banking.banking_system.entity;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -18,6 +19,11 @@ public class Customer {
     @Column(nullable = false, unique = true)
     private String email;
 
+    // BCrypt hash - never serialized to / deserialized from JSON
+    @JsonIgnore
+    @Column(length = 100)
+    private String passwordHash;
+
     private LocalDateTime createdAt;
 
     public Customer() {
@@ -26,6 +32,16 @@ public class Customer {
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+    }
+
+    @JsonIgnore
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    @JsonIgnore
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
 
