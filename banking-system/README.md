@@ -1,5 +1,7 @@
 # Multi-Threaded Banking Transaction Processing System
 
+**Student:** Piyush Abrol  |  **UID:** 2311981377
+
 A high-concurrency, ACID-compliant **Java 17 + Spring Boot + MySQL 8** banking transaction engine built to process high-volume multi-channel operations (`DEPOSIT`, `WITHDRAWAL`, `TRANSFER`) with **zero balance corruption**, **deterministic deadlock prevention**, **dual-layer idempotency**, **decoupled failure auditability**, **JSON structured logging**, **5 analytical SQL reports**, and a **JWT-secured React Web Portal**.
 
 ---
