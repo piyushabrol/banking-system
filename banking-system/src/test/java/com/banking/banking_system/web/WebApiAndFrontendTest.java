@@ -337,5 +337,30 @@ public class WebApiAndFrontendTest {
         mockMvc.perform(withAuth(get("/api/reports/customer-failed/{id}", customer.getId()), admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].errorCategory").value("INSUFFICIENT_BALANCE"));
+
+        // Verify UI multi-worker benchmark API end-to-end (small sample for fast test run)
+        mockMvc.perform(withAuth(post("/api/reports/benchmark/start"), admin)
+                        .content("{\"transactionsPerWorker\": 20, \"workers\": [1, 5], \"autoCleanup\": false}"))
+                .andExpect(status().isOk());
+
+        // Poll until the background 20-txn benchmark completes
+        for (int attempt = 0; attempt < 30; attempt++) {
+            String benchBody = mockMvc.perform(withAuth(get("/api/reports/benchmark/status"), admin))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            String benchState = JsonPath.read(benchBody, "$.state");
+            if ("COMPLETED".equals(benchState)) {
+                int completedConfigs = JsonPath.read(benchBody, "$.results.length()");
+                org.junit.jupiter.api.Assertions.assertEquals(2, completedConfigs);
+                break;
+            }
+            Thread.sleep(200);
+        }
+
+        // Verify benchmark DB bundle cleanup endpoint removes temporary rows while keeping graphs
+        mockMvc.perform(withAuth(delete("/api/reports/benchmark/cleanup"), admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.snapshot.benchmarkRecordsInDb").value(0))
+                .andExpect(jsonPath("$.snapshot.results.length()").value(2));
     }
 }

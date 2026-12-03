@@ -280,7 +280,7 @@ All standalone SQL scripts are under [`sql/`](./sql/) and verified in [`evidence
 ```text
 banking-system/
 ├── README.md                                        # Complete setup, diagrams, design note & run guide
-├── Banking_Transaction_System_Presentation.pptx     # 12-slide simple viva deck (speaker notes included)
+├── Banking_Transaction_System_Presentation.pptx     # 14-slide visual viva deck (diagrams, UI screenshots & speaker notes)
 ├── TEST_GUIDE.md                                    # Which test is in which file + terminal commands
 ├── sql/                                             # Normalized DDL, seed data, 5 reports, transactional SQL, EXPLAIN
 ├── evidence/                                        # Auto-generated test & 50k benchmark evidence + ER/Arch diagrams
