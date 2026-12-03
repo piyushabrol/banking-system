@@ -34,3 +34,6 @@ build/
 
 ### Frontend ###
 frontend/node_modules/
+
+### Rotated runtime logs (keep only logs/banking-system.log as sample) ###
+logs/banking-system-*.log

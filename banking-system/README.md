@@ -161,7 +161,7 @@ CREATE DATABASE IF NOT EXISTS banking_db;
 CREATE DATABASE IF NOT EXISTS banking_test_db;
 ```
 
-Load the DDL schema and optional demo seed data:
+Load the DDL schema and optional demo seed data (**warning:** `02_seed_data.sql` runs `TRUNCATE` on all 5 tables — use only on a fresh/demo DB):
 ```powershell
 mysql -u root -p < sql/01_schema.sql
 mysql -u root -p banking_db < sql/02_seed_data.sql
@@ -251,8 +251,8 @@ Full auto-captured report: [`evidence/05_performance_50000_transactions_evidence
 
 Written continuously to `logs/banking-system.log` (see [`evidence/07_structured_logging_evidence.md`](./evidence/07_structured_logging_evidence.md)):
 ```json
-{"timestamp":"2026-12-02T19:33:56.410","level":"INFO","transactionId":"TX_LOG_9f2a1c","account":"TLOG1->TLOG2","sourceAccount":"TLOG1","destinationAccount":"TLOG2","thread":"main","operation":"TRANSFER","result":"SUCCESS","durationMs":11,"logger":"com.banking.banking_system.service.TransactionService","message":"Transfer completed successfully for transaction TX_LOG_9f2a1c"}
-{"timestamp":"2026-12-02T19:33:56.442","level":"WARN","account":"WD10K_1466B0","thread":"pool-3-thread-2","operation":"WITHDRAWAL","result":"FAILED","durationMs":27,"errorCategory":"INSUFFICIENT_BALANCE","exceptionType":"InsufficientBalanceException","logger":"com.banking.banking_system.service.AccountService","message":"Withdrawal operation failed: Insufficient balance"}
+{"timestamp":"2026-12-02T19:33:58.8393042","level":"INFO","transactionId":"WEB_TX_868340bd","account":"WEB1_868340bd->WEB2_868340bd","sourceAccount":"WEB1_868340bd","destinationAccount":"WEB2_868340bd","thread":"main","operation":"TRANSFER","result":"SUCCESS","durationMs":21,"logger":"com.banking.banking_system.service.TransactionService","message":"Transfer completed successfully for transaction WEB_TX_868340bd"}
+{"timestamp":"2026-12-02T09:48:33.0951902","level":"WARN","account":"WEB2_cadde0bc","thread":"main","operation":"WITHDRAWAL","result":"FAILED","durationMs":5,"errorCategory":"INSUFFICIENT_BALANCE","exceptionType":"InsufficientBalanceException","logger":"com.banking.banking_system.service.AccountService","message":"Withdrawal operation failed: Insufficient balance"}
 ```
 
 ---
@@ -278,7 +278,8 @@ All standalone SQL scripts are under [`sql/`](./sql/) and verified in [`evidence
 ```text
 banking-system/
 ├── README.md                                        # Complete setup, diagrams, design note & run guide
-├── Banking_Transaction_System_Presentation.pptx     # 16-slide evaluation & viva presentation deck
+├── Banking_Transaction_System_Presentation.pptx     # 12-slide simple viva deck (speaker notes included)
+├── TEST_GUIDE.md                                    # Which test is in which file + terminal commands
 ├── sql/                                             # Normalized DDL, seed data, 5 reports, transactional SQL, EXPLAIN
 ├── evidence/                                        # Auto-generated test & 50k benchmark evidence + ER/Arch diagrams
 ├── logs/banking-system.log                          # Rolling JSON structured application logs
