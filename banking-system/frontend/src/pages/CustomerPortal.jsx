@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
 import { apiRequest, formatMoney, formatTime } from '../api';
+import Pagination, { paginate } from '../components/Pagination';
 
 function makeTxId() {
   return 'TXN_' + Date.now().toString(36).toUpperCase();
+}
+
+function generateAccountNumber() {
+  return 'ACC' + Math.floor(10000 + Math.random() * 89999);
 }
 
 export default function CustomerPortal({ customer, accounts, recipients, onRefresh, notify }) {
   const myAccounts = accounts.filter((a) => a.customer?.id === customer.id);
   const totalBalance = myAccounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
 
-  const [newAccNo, setNewAccNo] = useState('ACC' + Math.floor(10000 + Math.random() * 89999));
   const [newAccBalance, setNewAccBalance] = useState('5000');
+  const [lastCreatedAccount, setLastCreatedAccount] = useState(null);
 
   const [depAccount, setDepAccount] = useState('');
   const [depAmount, setDepAmount] = useState('1000');
@@ -27,6 +32,14 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
   const [history, setHistory] = useState([]);
   const [failedHistory, setFailedHistory] = useState([]);
   const [historyTab, setHistoryTab] = useState('success');
+
+  // Pagination states
+  const [accPage, setAccPage] = useState(1);
+  const [accPageSize, setAccPageSize] = useState(5);
+  const [successPage, setSuccessPage] = useState(1);
+  const [successPageSize, setSuccessPageSize] = useState(10);
+  const [failedPage, setFailedPage] = useState(1);
+  const [failedPageSize, setFailedPageSize] = useState(10);
 
   useEffect(() => {
     if (myAccounts.length > 0) {
@@ -69,18 +82,22 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
 
   async function handleOpenAccount(e) {
     e.preventDefault();
+    const generatedAccNo = generateAccountNumber();
     try {
-      await apiRequest('/api/accounts', {
+      const created = await apiRequest('/api/accounts', {
         method: 'POST',
         body: JSON.stringify({
-          accountNumber: newAccNo.trim(),
+          accountNumber: generatedAccNo,
           balance: Number(newAccBalance),
           status: 'ACTIVE',
           customer: { id: customer.id },
         }),
       });
-      notify(`Account ${newAccNo} opened!`, 'success');
-      setNewAccNo('ACC' + Math.floor(10000 + Math.random() * 89999));
+      setLastCreatedAccount({
+        accountNumber: created.accountNumber || generatedAccNo,
+        balance: created.balance ?? Number(newAccBalance),
+      });
+      notify(`Account ${created.accountNumber || generatedAccNo} created!`, 'success');
       await onRefresh();
     } catch (err) {
       notify(err.message, 'error');
@@ -137,30 +154,43 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
 
   async function handleTransfer(e) {
     e.preventDefault();
+    const submittedTxId = txId.trim();
+    const wasAlreadyProcessed =
+      history.some((h) => h.transactionId === submittedTxId) || submittedTxId === lastTxId;
+
     try {
       const res = await apiRequest('/api/transactions/transfer', {
         method: 'POST',
         body: JSON.stringify({
-          transactionId: txId.trim(),
+          transactionId: submittedTxId,
           fromAccountNumber: fromAccount,
           toAccountNumber: toAccount,
           amount: Number(trAmount),
         }),
       });
-      setLastTxId(txId.trim());
-      notify(`Sent ${formatMoney(trAmount)} from ${fromAccount} to ${toAccount} (${res.transactionId})`, 'success');
+      if (wasAlreadyProcessed) {
+        notify(
+          `Duplicate TxID (${res.transactionId}): already processed for ${formatMoney(res.amount)} — no second debit occurred.`,
+          'error'
+        );
+      } else {
+        setLastTxId(submittedTxId);
+        notify(`Sent ${formatMoney(trAmount)} from ${fromAccount} to ${toAccount} (${res.transactionId})`, 'success');
+      }
       await onRefresh();
       await loadMyHistory();
     } catch (err) {
       notify(err.message, 'error');
       await onRefresh();
       await loadMyHistory();
+    } finally {
+      setTxId(makeTxId());
     }
   }
 
   const myAccountOptions = myAccounts.map((a) => (
     <option key={a.id} value={a.accountNumber}>
-      {customer.name} - {a.accountNumber} ({a.status})
+      {customer.name} - {a.accountNumber} ({a.status} • {formatMoney(a.balance)})
     </option>
   ));
 
@@ -169,6 +199,10 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
       {r.customerName} - {r.accountNumber}
     </option>
   ));
+
+  const accountsPaged = paginate(myAccounts, accPage, accPageSize);
+  const successPaged = paginate(history, successPage, successPageSize);
+  const failedPaged = paginate(failedHistory, failedPage, failedPageSize);
 
   return (
     <div className="page-stack">
@@ -195,7 +229,7 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
       {/* My Accounts + Open New Account */}
       <div className="grid-2">
         <div className="card">
-          <h3>My Accounts</h3>
+          <h3>My Accounts ({myAccounts.length})</h3>
           <div className="table-wrap">
             <table>
               <thead>
@@ -210,11 +244,11 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
                 {myAccounts.length === 0 ? (
                   <tr>
                     <td colSpan="4" className="muted">
-                      You have no accounts yet. Open one on the right!
+                      You have no accounts yet. Create one on the right!
                     </td>
                   </tr>
                 ) : (
-                  myAccounts.map((a) => (
+                  accountsPaged.pageItems.map((a) => (
                     <tr key={a.id}>
                       <td className="mono"><strong>{a.accountNumber}</strong></td>
                       <td><strong>{formatMoney(a.balance)}</strong></td>
@@ -238,35 +272,42 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
               </tbody>
             </table>
           </div>
+          <Pagination
+            totalItems={myAccounts.length}
+            currentPage={accPage}
+            pageSize={accPageSize}
+            onPageChange={setAccPage}
+            onPageSizeChange={setAccPageSize}
+          />
         </div>
 
         <div className="card">
           <h3>Open New Account</h3>
+          <p className="muted">A unique Account Number will be generated automatically after creation.</p>
           <form onSubmit={handleOpenAccount} className="form">
-            <div className="grid-2">
-              <label>
-                Account Number
-                <input
-                  type="text"
-                  value={newAccNo}
-                  onChange={(e) => setNewAccNo(e.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                Initial Deposit (₹)
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={newAccBalance}
-                  onChange={(e) => setNewAccBalance(e.target.value)}
-                  required
-                />
-              </label>
-            </div>
-            <button type="submit" className="btn primary">Open My Account</button>
+            <label>
+              Initial Deposit (₹)
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={newAccBalance}
+                onChange={(e) => setNewAccBalance(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="btn primary">Create Account</button>
           </form>
+
+          {lastCreatedAccount && (
+            <div className="created-account-banner">
+              <span>
+                <strong>Account Created!</strong> Account Number:{' '}
+                <span className="mono"><strong>{lastCreatedAccount.accountNumber}</strong></span>
+              </span>
+              <span>Opening Balance: <strong>{formatMoney(lastCreatedAccount.balance)}</strong></span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -348,14 +389,20 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
             <button
               type="button"
               className={`tab ${historyTab === 'success' ? 'active' : ''}`}
-              onClick={() => setHistoryTab('success')}
+              onClick={() => {
+                setHistoryTab('success');
+                setSuccessPage(1);
+              }}
             >
               Successful ({history.length})
             </button>
             <button
               type="button"
               className={`tab ${historyTab === 'failed' ? 'active' : ''}`}
-              onClick={() => setHistoryTab('failed')}
+              onClick={() => {
+                setHistoryTab('failed');
+                setFailedPage(1);
+              }}
             >
               Failed ({failedHistory.length})
             </button>
@@ -363,73 +410,91 @@ export default function CustomerPortal({ customer, accounts, recipients, onRefre
         </div>
 
         {historyTab === 'success' && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>My Account</th>
-                  <th>Tx ID</th>
-                  <th>Type</th>
-                  <th>Direction</th>
-                  <th>From → To</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.length === 0 ? (
-                  <tr><td colSpan="8" className="muted">No successful transactions yet for {customer.name}.</td></tr>
-                ) : (
-                  history.map((row, idx) => (
-                    <tr key={idx}>
-                      <td className="mono">{row.customerAccount}</td>
-                      <td className="mono">{row.transactionId}</td>
-                      <td>{row.transactionType}</td>
-                      <td>{row.flowDirection}</td>
-                      <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
-                      <td><strong>{formatMoney(row.amount)}</strong></td>
-                      <td><span className="tag ok">{row.status}</span></td>
-                      <td className="mono">{formatTime(row.createdAt)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>My Account</th>
+                    <th>Tx ID</th>
+                    <th>Type</th>
+                    <th>Direction</th>
+                    <th>From → To</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.length === 0 ? (
+                    <tr><td colSpan="8" className="muted">No successful transactions yet for {customer.name}.</td></tr>
+                  ) : (
+                    successPaged.pageItems.map((row, idx) => (
+                      <tr key={idx}>
+                        <td className="mono">{row.customerAccount}</td>
+                        <td className="mono">{row.transactionId}</td>
+                        <td>{row.transactionType}</td>
+                        <td>{row.flowDirection}</td>
+                        <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
+                        <td><strong>{formatMoney(row.amount)}</strong></td>
+                        <td><span className="tag ok">{row.status}</span></td>
+                        <td className="mono">{formatTime(row.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              totalItems={history.length}
+              currentPage={successPage}
+              pageSize={successPageSize}
+              onPageChange={setSuccessPage}
+              onPageSizeChange={setSuccessPageSize}
+            />
+          </>
         )}
 
         {historyTab === 'failed' && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>From → To</th>
-                  <th>Category</th>
-                  <th>Failure Reason</th>
-                  <th>Tx ID</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {failedHistory.length === 0 ? (
-                  <tr><td colSpan="6" className="muted">No failed transactions for {customer.name}.</td></tr>
-                ) : (
-                  failedHistory.map((row) => (
-                    <tr key={row.id}>
-                      <td><strong>{row.action}</strong></td>
-                      <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
-                      <td><span className="tag err">{row.errorCategory}</span></td>
-                      <td>{row.reason}</td>
-                      <td className="mono">{row.transactionId || '-'}</td>
-                      <td className="mono">{formatTime(row.createdAt)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>From → To</th>
+                    <th>Category</th>
+                    <th>Failure Reason</th>
+                    <th>Tx ID</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {failedHistory.length === 0 ? (
+                    <tr><td colSpan="6" className="muted">No failed transactions for {customer.name}.</td></tr>
+                  ) : (
+                    failedPaged.pageItems.map((row) => (
+                      <tr key={row.id}>
+                        <td><strong>{row.action}</strong></td>
+                        <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
+                        <td><span className="tag err">{row.errorCategory}</span></td>
+                        <td>{row.reason}</td>
+                        <td className="mono">{row.transactionId || '-'}</td>
+                        <td className="mono">{formatTime(row.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              totalItems={failedHistory.length}
+              currentPage={failedPage}
+              pageSize={failedPageSize}
+              onPageChange={setFailedPage}
+              onPageSizeChange={setFailedPageSize}
+            />
+          </>
         )}
       </div>
     </div>

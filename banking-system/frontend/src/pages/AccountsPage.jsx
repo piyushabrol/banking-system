@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { apiRequest, formatMoney } from '../api';
+import Pagination, { paginate } from '../components/Pagination';
+
+function generateAccountNumber() {
+  return 'ACC' + Math.floor(10000 + Math.random() * 89999);
+}
 
 export default function AccountsPage({ customers, accounts, onRefresh, notify }) {
   const [custName, setCustName] = useState('');
@@ -7,9 +12,14 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
   const [custPassword, setCustPassword] = useState('');
 
   const [customerId, setCustomerId] = useState('');
-  const [accountNumber, setAccountNumber] = useState('ACC1001');
   const [balance, setBalance] = useState('10000');
   const [status, setStatus] = useState('ACTIVE');
+  const [lastCreatedAccount, setLastCreatedAccount] = useState(null);
+
+  const [custPage, setCustPage] = useState(1);
+  const [custPageSize, setCustPageSize] = useState(10);
+  const [accPage, setAccPage] = useState(1);
+  const [accPageSize, setAccPageSize] = useState(10);
 
   async function handleCreateCustomer(e) {
     e.preventDefault();
@@ -56,18 +66,23 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
       return;
     }
 
+    const generatedAccNo = generateAccountNumber();
     try {
-      await apiRequest('/api/accounts', {
+      const created = await apiRequest('/api/accounts', {
         method: 'POST',
         body: JSON.stringify({
-          accountNumber: accountNumber.trim(),
+          accountNumber: generatedAccNo,
           balance: Number(balance),
           status,
           customer: { id: Number(selectedCustomerId) },
         }),
       });
-      notify(`Account ${accountNumber} created successfully.`, 'success');
-      setAccountNumber('ACC' + Math.floor(1000 + Math.random() * 9000));
+      const finalAccNo = created.accountNumber || generatedAccNo;
+      setLastCreatedAccount({
+        accountNumber: finalAccNo,
+        balance: created.balance ?? Number(balance),
+      });
+      notify(`Account ${finalAccNo} created successfully.`, 'success');
       await onRefresh();
     } catch (err) {
       notify(err.message, 'error');
@@ -87,6 +102,9 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
       notify(err.message, 'error');
     }
   }
+
+  const custPaged = paginate(customers, custPage, custPageSize);
+  const accPaged = paginate(accounts, accPage, accPageSize);
 
   return (
     <div className="page-stack">
@@ -132,6 +150,7 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
 
         <div className="card">
           <h3>Create Account</h3>
+          <p className="muted">Account Number is generated automatically after you click Create Account.</p>
           <form onSubmit={handleCreateAccount} className="form">
             <label>
               Customer
@@ -150,15 +169,6 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
             </label>
             <div className="grid-2">
               <label>
-                Account Number
-                <input
-                  type="text"
-                  value={accountNumber}
-                  onChange={(e) => setAccountNumber(e.target.value)}
-                  required
-                />
-              </label>
-              <label>
                 Initial Balance (₹)
                 <input
                   type="number"
@@ -169,16 +179,26 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
                   required
                 />
               </label>
+              <label>
+                Status
+                <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </label>
             </div>
-            <label>
-              Status
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="INACTIVE">INACTIVE</option>
-              </select>
-            </label>
             <button type="submit" className="btn primary">Create Account</button>
           </form>
+
+          {lastCreatedAccount && (
+            <div className="created-account-banner">
+              <span>
+                <strong>Account Created!</strong> Account No:{' '}
+                <span className="mono"><strong>{lastCreatedAccount.accountNumber}</strong></span>
+              </span>
+              <span>Balance: <strong>{formatMoney(lastCreatedAccount.balance)}</strong></span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -198,7 +218,7 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
               {customers.length === 0 ? (
                 <tr><td colSpan="4" className="muted">No customers found.</td></tr>
               ) : (
-                customers.map((c) => (
+                custPaged.pageItems.map((c) => (
                   <tr key={c.id}>
                     <td>{c.id}</td>
                     <td>{c.name}</td>
@@ -214,6 +234,13 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
             </tbody>
           </table>
         </div>
+        <Pagination
+          totalItems={customers.length}
+          currentPage={custPage}
+          pageSize={custPageSize}
+          onPageChange={setCustPage}
+          onPageSizeChange={setCustPageSize}
+        />
       </div>
 
       <div className="card">
@@ -233,7 +260,7 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
               {accounts.length === 0 ? (
                 <tr><td colSpan="5" className="muted">No accounts found.</td></tr>
               ) : (
-                accounts.map((a) => (
+                accPaged.pageItems.map((a) => (
                   <tr key={a.id}>
                     <td className="mono">{a.accountNumber}</td>
                     <td>{a.customer?.name || `Customer #${a.customer?.id ?? '-'}`}</td>
@@ -258,6 +285,13 @@ export default function AccountsPage({ customers, accounts, onRefresh, notify })
             </tbody>
           </table>
         </div>
+        <Pagination
+          totalItems={accounts.length}
+          currentPage={accPage}
+          pageSize={accPageSize}
+          onPageChange={setAccPage}
+          onPageSizeChange={setAccPageSize}
+        />
       </div>
     </div>
   );

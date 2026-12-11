@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { apiRequest, formatMoney, formatTime } from '../api';
 import BenchmarkPanel from '../components/BenchmarkPanel';
+import Pagination, { paginate } from '../components/Pagination';
 import SequenceDiagram from '../components/SequenceDiagram';
 import { TEST_DIAGRAMS } from '../testDiagrams';
 import AccountsPage from './AccountsPage';
+
+const REPORT_OPTIONS = [
+  { value: 'top-accounts', label: '1. Top 10 Accounts by Transaction Volume' },
+  { value: 'failed-by-reason', label: '2. Failed Transactions Grouped by Reason' },
+  { value: 'daily-volume', label: '3. Daily Transaction Amount by Type' },
+  { value: 'active-accounts', label: '4. Accounts with > N Transactions' },
+  { value: 'customer-history', label: '5. Complete Transaction History for a Customer' },
+];
 
 export default function AdminPortal({
   customers,
@@ -16,7 +25,9 @@ export default function AdminPortal({
 }) {
   const [adminTab, setAdminTab] = useState('reports');
 
-  // 5 SQL Reports state
+  // On-demand SQL Reports state
+  const [selectedReport, setSelectedReport] = useState('');
+  const [reportLoading, setReportLoading] = useState(false);
   const [topAccounts, setTopAccounts] = useState([]);
   const [failedByReason, setFailedByReason] = useState([]);
   const [dailyVolume, setDailyVolume] = useState([]);
@@ -24,6 +35,16 @@ export default function AdminPortal({
   const [minN, setMinN] = useState(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [customerHistory, setCustomerHistory] = useState([]);
+
+  // Pagination state
+  const [reportPage, setReportPage] = useState(1);
+  const [reportPageSize, setReportPageSize] = useState(10);
+  const [txPage, setTxPage] = useState(1);
+  const [txPageSize, setTxPageSize] = useState(10);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPageSize, setAuditPageSize] = useState(10);
+  const [failPage, setFailPage] = useState(1);
+  const [failPageSize, setFailPageSize] = useState(10);
 
   // 5 Live Test Cases state
   const [testResults, setTestResults] = useState({});
@@ -36,42 +57,49 @@ export default function AdminPortal({
     }
   }, [customers]);
 
-  useEffect(() => {
-    loadAll5Reports();
-  }, [transactions, failedTransactions]);
-
-  useEffect(() => {
-    if (selectedCustomerId) {
-      loadCustomerHistoryReport(selectedCustomerId);
-    }
-  }, [selectedCustomerId, transactions]);
-
-  async function loadAll5Reports(customN = minN) {
+  async function fetchSelectedReport(reportKey = selectedReport, customN = minN, custId = selectedCustomerId) {
+    if (!reportKey) return;
+    setReportLoading(true);
     try {
-      const [r1, r2, r3, r4] = await Promise.all([
-        apiRequest('/api/reports/top-accounts'),
-        apiRequest('/api/reports/failed-by-reason'),
-        apiRequest('/api/reports/daily-volume'),
-        apiRequest(`/api/reports/active-accounts?minTransactions=${encodeURIComponent(customN)}`),
-      ]);
-      setTopAccounts(r1 || []);
-      setFailedByReason(r2 || []);
-      setDailyVolume(r3 || []);
-      setActiveAccounts(r4 || []);
-    } catch {
-      // Keep quiet on empty DB
+      if (reportKey === 'top-accounts') {
+        setTopAccounts((await apiRequest('/api/reports/top-accounts')) || []);
+      } else if (reportKey === 'failed-by-reason') {
+        setFailedByReason((await apiRequest('/api/reports/failed-by-reason')) || []);
+      } else if (reportKey === 'daily-volume') {
+        setDailyVolume((await apiRequest('/api/reports/daily-volume')) || []);
+      } else if (reportKey === 'active-accounts') {
+        setActiveAccounts(
+          (await apiRequest(`/api/reports/active-accounts?minTransactions=${encodeURIComponent(customN)}`)) || []
+        );
+      } else if (reportKey === 'customer-history') {
+        if (!custId) {
+          setCustomerHistory([]);
+        } else {
+          setCustomerHistory(
+            (await apiRequest(`/api/reports/customer-history/${encodeURIComponent(custId)}`)) || []
+          );
+        }
+      }
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setReportLoading(false);
     }
   }
 
-  async function loadCustomerHistoryReport(custId) {
-    if (!custId) return;
-    try {
-      const r5 = await apiRequest(`/api/reports/customer-history/${encodeURIComponent(custId)}`);
-      setCustomerHistory(r5 || []);
-    } catch {
-      setCustomerHistory([]);
+  useEffect(() => {
+    setReportPage(1);
+    if (selectedReport) {
+      fetchSelectedReport(selectedReport, minN, selectedCustomerId);
     }
-  }
+  }, [selectedReport]);
+
+  useEffect(() => {
+    if (selectedReport === 'customer-history' && selectedCustomerId) {
+      setReportPage(1);
+      fetchSelectedReport('customer-history', minN, selectedCustomerId);
+    }
+  }, [selectedCustomerId]);
 
   // ---- 5 Mandatory Live Test Cases ----
   function setTestStatus(id, status, detail) {
@@ -227,7 +255,9 @@ export default function AdminPortal({
     await runTest3();
     await runTest4();
     await runTest5();
-    await loadAll5Reports();
+    if (selectedReport) {
+      await fetchSelectedReport(selectedReport, minN, selectedCustomerId);
+    }
     setRunningAll(false);
   }
 
@@ -240,6 +270,16 @@ export default function AdminPortal({
   ];
 
   const totalLiquidity = accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+
+  const topAccountsPaged = paginate(topAccounts, reportPage, reportPageSize);
+  const failedByReasonPaged = paginate(failedByReason, reportPage, reportPageSize);
+  const dailyVolumePaged = paginate(dailyVolume, reportPage, reportPageSize);
+  const activeAccountsPaged = paginate(activeAccounts, reportPage, reportPageSize);
+  const customerHistoryPaged = paginate(customerHistory, reportPage, reportPageSize);
+
+  const txPaged = paginate(transactions, txPage, txPageSize);
+  const auditPaged = paginate(audits, auditPage, auditPageSize);
+  const failedPaged = paginate(failedTransactions, failPage, failPageSize);
 
   return (
     <div className="page-stack">
@@ -287,220 +327,321 @@ export default function AdminPortal({
         <BenchmarkPanel onRefresh={onRefresh} notify={notify} />
       )}
 
-      {/* ADMIN TAB 1: ALL 5 VOLUME & SQL REPORTS */}
+      {/* ADMIN TAB 1: ON-DEMAND 5 VOLUME & SQL REPORTS */}
       {adminTab === 'reports' && (
         <div className="page-stack">
-          <div className="card report-card">
-            <div className="card-top">
+          <div className="card">
+            <div className="report-selector-bar">
               <div>
-                <h3>1. Top 10 Accounts by Transaction Volume</h3>
-                <p className="muted">Highest total monetary volume across deposits, withdrawals &amp; transfers</p>
+                <h3 style={{ marginBottom: 4 }}>5 Volume &amp; SQL Reports (On-Demand)</h3>
+                <p className="muted">Choose a report from the dropdown so only that SQL query runs against MySQL.</p>
               </div>
-              <span className="tag ok">SQL Report #1</span>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Account Number</th>
-                    <th>Customer Name</th>
-                    <th>Transactions</th>
-                    <th>Total Volume</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topAccounts.length === 0 ? (
-                    <tr><td colSpan="5" className="muted">No transaction volume data yet.</td></tr>
-                  ) : (
-                    topAccounts.map((r, i) => (
-                      <tr key={i}>
-                        <td>{i + 1}</td>
-                        <td className="mono"><strong>{r.accountNumber}</strong></td>
-                        <td>{r.customerName}</td>
-                        <td>{r.transactionCount}</td>
-                        <td><strong>{formatMoney(r.totalVolume)}</strong></td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+              <div className="row" style={{ flexWrap: 'wrap' }}>
+                <select
+                  aria-label="Select SQL Report"
+                  value={selectedReport}
+                  onChange={(e) => setSelectedReport(e.target.value)}
+                >
+                  <option value="">-- Select a SQL Report to Load --</option>
+                  {REPORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {selectedReport && (
+                  <button
+                    type="button"
+                    className="btn small"
+                    disabled={reportLoading}
+                    onClick={() => fetchSelectedReport(selectedReport, minN, selectedCustomerId)}
+                  >
+                    {reportLoading ? 'Loading...' : 'Reload Report'}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="card report-card">
-            <div className="card-top">
-              <div>
-                <h3>2. Failed Transactions Grouped by Reason</h3>
-                <p className="muted">Operational failures categorized by error type and share percentage</p>
-              </div>
-              <span className="tag err">SQL Report #2</span>
+          {!selectedReport && (
+            <div className="report-empty-state">
+              Select any of the 5 reports above to query and display paginated results without overloading the database.
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Error Category</th>
-                    <th>Failure Reason</th>
-                    <th>Failure Count</th>
-                    <th>Share (%)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {failedByReason.length === 0 ? (
-                    <tr><td colSpan="4" className="muted">No failed transactions recorded.</td></tr>
-                  ) : (
-                    failedByReason.map((r, i) => (
-                      <tr key={i}>
-                        <td><span className="tag err">{r.errorCategory}</span></td>
-                        <td>{r.reason}</td>
-                        <td><strong>{r.failureCount}</strong></td>
-                        <td>{r.percentageOfFailures}%</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          )}
 
-          <div className="card report-card">
-            <div className="card-top">
-              <div>
-                <h3>3. Daily Transaction Amount by Type</h3>
-                <p className="muted">Day-wise breakdown of successful transaction count and total amount</p>
+          {selectedReport === 'top-accounts' && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>1. Top 10 Accounts by Transaction Volume</h3>
+                  <p className="muted">Highest total monetary volume across deposits, withdrawals &amp; transfers</p>
+                </div>
+                <span className="tag ok">SQL Report #1</span>
               </div>
-              <span className="tag ok">SQL Report #3</span>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Account Number</th>
+                      <th>Customer Name</th>
+                      <th>Transactions</th>
+                      <th>Total Volume</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportLoading ? (
+                      <tr><td colSpan="5" className="muted">Loading report...</td></tr>
+                    ) : topAccounts.length === 0 ? (
+                      <tr><td colSpan="5" className="muted">No transaction volume data yet.</td></tr>
+                    ) : (
+                      topAccountsPaged.pageItems.map((r, i) => (
+                        <tr key={i}>
+                          <td>{topAccountsPaged.startIdx + i + 1}</td>
+                          <td className="mono"><strong>{r.accountNumber}</strong></td>
+                          <td>{r.customerName}</td>
+                          <td>{r.transactionCount}</td>
+                          <td><strong>{formatMoney(r.totalVolume)}</strong></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                totalItems={topAccounts.length}
+                currentPage={reportPage}
+                pageSize={reportPageSize}
+                onPageChange={setReportPage}
+                onPageSizeChange={setReportPageSize}
+              />
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Transaction Type</th>
-                    <th>Count</th>
-                    <th>Total Amount</th>
-                    <th>Average Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dailyVolume.length === 0 ? (
-                    <tr><td colSpan="5" className="muted">No daily volume data yet.</td></tr>
-                  ) : (
-                    dailyVolume.map((r, i) => (
-                      <tr key={i}>
-                        <td className="mono">{r.transactionDate}</td>
-                        <td><span className="tag warn">{r.transactionType}</span></td>
-                        <td>{r.transactionCount}</td>
-                        <td><strong>{formatMoney(r.totalAmount)}</strong></td>
-                        <td className="mono">{formatMoney(r.averageAmount)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          )}
 
-          <div className="card report-card">
-            <div className="card-top">
-              <div>
-                <h3>4. Accounts with &gt; N Transactions</h3>
-                <p className="muted">High-activity accounts exceeding the selected transaction threshold</p>
+          {selectedReport === 'failed-by-reason' && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>2. Failed Transactions Grouped by Reason</h3>
+                  <p className="muted">Operational failures categorized by error type and share percentage</p>
+                </div>
+                <span className="tag err">SQL Report #2</span>
               </div>
-              <div className="row">
-                <label className="inline-label" htmlFor="admin-min-n">Min Txns (N):</label>
-                <input
-                  id="admin-min-n"
-                  type="number"
-                  min="0"
-                  style={{ width: '76px' }}
-                  value={minN}
-                  onChange={(e) => setMinN(Number(e.target.value))}
-                />
-                <button type="button" className="btn small primary" onClick={() => loadAll5Reports(minN)}>
-                  Apply
-                </button>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Error Category</th>
+                      <th>Failure Reason</th>
+                      <th>Failure Count</th>
+                      <th>Share (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportLoading ? (
+                      <tr><td colSpan="4" className="muted">Loading report...</td></tr>
+                    ) : failedByReason.length === 0 ? (
+                      <tr><td colSpan="4" className="muted">No failed transactions recorded.</td></tr>
+                    ) : (
+                      failedByReasonPaged.pageItems.map((r, i) => (
+                        <tr key={i}>
+                          <td><span className="tag err">{r.errorCategory}</span></td>
+                          <td>{r.reason}</td>
+                          <td><strong>{r.failureCount}</strong></td>
+                          <td>{r.percentageOfFailures}%</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
+              <Pagination
+                totalItems={failedByReason.length}
+                currentPage={reportPage}
+                pageSize={reportPageSize}
+                onPageChange={setReportPage}
+                onPageSizeChange={setReportPageSize}
+              />
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Account Number</th>
-                    <th>Customer</th>
-                    <th>Total Txns</th>
-                    <th>Total Debited</th>
-                    <th>Total Credited</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeAccounts.length === 0 ? (
-                    <tr><td colSpan="5" className="muted">No accounts found with &gt; {minN} transactions.</td></tr>
-                  ) : (
-                    activeAccounts.map((r, i) => (
-                      <tr key={i}>
-                        <td className="mono"><strong>{r.accountNumber}</strong></td>
-                        <td>{r.customerName}</td>
-                        <td><strong>{r.totalTransactions}</strong></td>
-                        <td>{formatMoney(r.totalDebited)}</td>
-                        <td>{formatMoney(r.totalCredited)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          )}
 
-          <div className="card report-card">
-            <div className="card-top">
-              <div>
-                <h3>5. Complete Transaction History for a Customer</h3>
-                <p className="muted">End-to-end joined customer ledger with direction and audit reason</p>
+          {selectedReport === 'daily-volume' && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>3. Daily Transaction Amount by Type</h3>
+                  <p className="muted">Day-wise breakdown of successful transaction count and total amount</p>
+                </div>
+                <span className="tag ok">SQL Report #3</span>
               </div>
-              <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)}>
-                {customers.length === 0 && <option value="">No customers</option>}
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
-                ))}
-              </select>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Transaction Type</th>
+                      <th>Count</th>
+                      <th>Total Amount</th>
+                      <th>Average Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportLoading ? (
+                      <tr><td colSpan="5" className="muted">Loading report...</td></tr>
+                    ) : dailyVolume.length === 0 ? (
+                      <tr><td colSpan="5" className="muted">No daily volume data yet.</td></tr>
+                    ) : (
+                      dailyVolumePaged.pageItems.map((r, i) => (
+                        <tr key={i}>
+                          <td className="mono">{r.transactionDate}</td>
+                          <td><span className="tag warn">{r.transactionType}</span></td>
+                          <td>{r.transactionCount}</td>
+                          <td><strong>{formatMoney(r.totalAmount)}</strong></td>
+                          <td className="mono">{formatMoney(r.averageAmount)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                totalItems={dailyVolume.length}
+                currentPage={reportPage}
+                pageSize={reportPageSize}
+                onPageChange={setReportPage}
+                onPageSizeChange={setReportPageSize}
+              />
             </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Account</th>
-                    <th>Tx ID</th>
-                    <th>Type</th>
-                    <th>Direction</th>
-                    <th>From → To</th>
-                    <th>Amount</th>
-                    <th>Audit Reason</th>
-                    <th>Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {customerHistory.length === 0 ? (
-                    <tr><td colSpan="8" className="muted">No transactions for selected customer.</td></tr>
-                  ) : (
-                    customerHistory.map((row, i) => (
-                      <tr key={i}>
-                        <td className="mono">{row.customerAccount}</td>
-                        <td className="mono">{row.transactionId}</td>
-                        <td>{row.transactionType}</td>
-                        <td>{row.flowDirection}</td>
-                        <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
-                        <td><strong>{formatMoney(row.amount)}</strong></td>
-                        <td>{row.auditReason || '-'}</td>
-                        <td className="mono">{formatTime(row.createdAt)}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+          )}
+
+          {selectedReport === 'active-accounts' && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>4. Accounts with &gt; N Transactions</h3>
+                  <p className="muted">High-activity accounts exceeding the selected transaction threshold</p>
+                </div>
+                <div className="row">
+                  <label className="inline-label" htmlFor="admin-min-n">Min Txns (N):</label>
+                  <input
+                    id="admin-min-n"
+                    type="number"
+                    min="0"
+                    style={{ width: '76px' }}
+                    value={minN}
+                    onChange={(e) => setMinN(Number(e.target.value))}
+                  />
+                  <button
+                    type="button"
+                    className="btn small primary"
+                    onClick={() => {
+                      setReportPage(1);
+                      fetchSelectedReport('active-accounts', minN, selectedCustomerId);
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Account Number</th>
+                      <th>Customer</th>
+                      <th>Total Txns</th>
+                      <th>Total Debited</th>
+                      <th>Total Credited</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportLoading ? (
+                      <tr><td colSpan="5" className="muted">Loading report...</td></tr>
+                    ) : activeAccounts.length === 0 ? (
+                      <tr><td colSpan="5" className="muted">No accounts found with &gt; {minN} transactions.</td></tr>
+                    ) : (
+                      activeAccountsPaged.pageItems.map((r, i) => (
+                        <tr key={i}>
+                          <td className="mono"><strong>{r.accountNumber}</strong></td>
+                          <td>{r.customerName}</td>
+                          <td><strong>{r.totalTransactions}</strong></td>
+                          <td>{formatMoney(r.totalDebited)}</td>
+                          <td>{formatMoney(r.totalCredited)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                totalItems={activeAccounts.length}
+                currentPage={reportPage}
+                pageSize={reportPageSize}
+                onPageChange={setReportPage}
+                onPageSizeChange={setReportPageSize}
+              />
             </div>
-          </div>
+          )}
+
+          {selectedReport === 'customer-history' && (
+            <div className="card report-card">
+              <div className="card-top">
+                <div>
+                  <h3>5. Complete Transaction History for a Customer</h3>
+                  <p className="muted">End-to-end joined customer ledger with direction and audit reason</p>
+                </div>
+                <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)}>
+                  {customers.length === 0 && <option value="">No customers</option>}
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Tx ID</th>
+                      <th>Type</th>
+                      <th>Direction</th>
+                      <th>From → To</th>
+                      <th>Amount</th>
+                      <th>Audit Reason</th>
+                      <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportLoading ? (
+                      <tr><td colSpan="8" className="muted">Loading report...</td></tr>
+                    ) : customerHistory.length === 0 ? (
+                      <tr><td colSpan="8" className="muted">No transactions for selected customer.</td></tr>
+                    ) : (
+                      customerHistoryPaged.pageItems.map((row, i) => (
+                        <tr key={i}>
+                          <td className="mono">{row.customerAccount}</td>
+                          <td className="mono">{row.transactionId}</td>
+                          <td>{row.transactionType}</td>
+                          <td>{row.flowDirection}</td>
+                          <td className="mono">{row.sourceAccount || '-'} → {row.destinationAccount || '-'}</td>
+                          <td><strong>{formatMoney(row.amount)}</strong></td>
+                          <td>{row.auditReason || '-'}</td>
+                          <td className="mono">{formatTime(row.createdAt)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                totalItems={customerHistory.length}
+                currentPage={reportPage}
+                pageSize={reportPageSize}
+                onPageChange={setReportPage}
+                onPageSizeChange={setReportPageSize}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -622,19 +763,30 @@ export default function AdminPortal({
               <table>
                 <thead><tr><th>Tx ID</th><th>Type</th><th>From → To</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead>
                 <tbody>
-                  {transactions.length === 0 ? <tr><td colSpan="6" className="muted">No transactions</td></tr> : transactions.slice(0, 30).map((t) => (
-                    <tr key={t.id}>
-                      <td className="mono">{t.transactionId}</td>
-                      <td>{t.type}</td>
-                      <td className="mono">{t.sourceAccount?.accountNumber || '-'} → {t.destinationAccount?.accountNumber || '-'}</td>
-                      <td><strong>{formatMoney(t.amount)}</strong></td>
-                      <td><span className="tag ok">{t.status}</span></td>
-                      <td className="mono">{formatTime(t.createdAt)}</td>
-                    </tr>
-                  ))}
+                  {transactions.length === 0 ? (
+                    <tr><td colSpan="6" className="muted">No transactions</td></tr>
+                  ) : (
+                    txPaged.pageItems.map((t) => (
+                      <tr key={t.id}>
+                        <td className="mono">{t.transactionId}</td>
+                        <td>{t.type}</td>
+                        <td className="mono">{t.sourceAccount?.accountNumber || '-'} → {t.destinationAccount?.accountNumber || '-'}</td>
+                        <td><strong>{formatMoney(t.amount)}</strong></td>
+                        <td><span className="tag ok">{t.status}</span></td>
+                        <td className="mono">{formatTime(t.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={transactions.length}
+              currentPage={txPage}
+              pageSize={txPageSize}
+              onPageChange={setTxPage}
+              onPageSizeChange={setTxPageSize}
+            />
           </div>
 
           <div className="grid-2">
@@ -644,17 +796,28 @@ export default function AdminPortal({
                 <table>
                   <thead><tr><th>Action</th><th>Status</th><th>Reason</th><th>Time</th></tr></thead>
                   <tbody>
-                    {audits.length === 0 ? <tr><td colSpan="4" className="muted">No audits</td></tr> : audits.slice(0, 20).map((a) => (
-                      <tr key={a.id}>
-                        <td>{a.action}</td>
-                        <td><span className={`tag ${a.status === 'SUCCESS' ? 'ok' : 'err'}`}>{a.status}</span></td>
-                        <td>{a.reason}</td>
-                        <td className="mono">{formatTime(a.timestamp)}</td>
-                      </tr>
-                    ))}
+                    {audits.length === 0 ? (
+                      <tr><td colSpan="4" className="muted">No audits</td></tr>
+                    ) : (
+                      auditPaged.pageItems.map((a) => (
+                        <tr key={a.id}>
+                          <td>{a.action}</td>
+                          <td><span className={`tag ${a.status === 'SUCCESS' ? 'ok' : 'err'}`}>{a.status}</span></td>
+                          <td>{a.reason}</td>
+                          <td className="mono">{formatTime(a.timestamp)}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                totalItems={audits.length}
+                currentPage={auditPage}
+                pageSize={auditPageSize}
+                onPageChange={setAuditPage}
+                onPageSizeChange={setAuditPageSize}
+              />
             </div>
 
             <div className="card">
@@ -663,17 +826,28 @@ export default function AdminPortal({
                 <table>
                   <thead><tr><th>Action</th><th>Category</th><th>Reason</th><th>Time</th></tr></thead>
                   <tbody>
-                    {failedTransactions.length === 0 ? <tr><td colSpan="4" className="muted">No failures</td></tr> : failedTransactions.slice(0, 20).map((f) => (
-                      <tr key={f.id}>
-                        <td>{f.action}</td>
-                        <td><span className="tag err">{f.errorCategory}</span></td>
-                        <td>{f.reason}</td>
-                        <td className="mono">{formatTime(f.createdAt)}</td>
-                      </tr>
-                    ))}
+                    {failedTransactions.length === 0 ? (
+                      <tr><td colSpan="4" className="muted">No failures</td></tr>
+                    ) : (
+                      failedPaged.pageItems.map((f) => (
+                        <tr key={f.id}>
+                          <td>{f.action}</td>
+                          <td><span className="tag err">{f.errorCategory}</span></td>
+                          <td>{f.reason}</td>
+                          <td className="mono">{formatTime(f.createdAt)}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                totalItems={failedTransactions.length}
+                currentPage={failPage}
+                pageSize={failPageSize}
+                onPageChange={setFailPage}
+                onPageSizeChange={setFailPageSize}
+              />
             </div>
           </div>
         </div>
